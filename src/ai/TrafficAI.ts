@@ -40,7 +40,7 @@ export class TrafficAI {
   update(dt: number, player: VehiclePhysics, solids: VehiclePhysics[], fx: Effects, night: number, scale: number) {
     this.clock += dt; const P = player.p, want = this.enabled ? Math.round(this.max * this.density * scale) : 0; this.active = 0; const counts = KINDS.map(() => 0); let n = 0;
     for (const c of this.cars) {
-      n++; if (c.on) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 480 || (n > want && d > 60) || (c.hit > 5 && d > 40)) c.on = false; } if (!c.on) { if (n <= want && Math.random() < 0.12) this.spawn(c, P.x, P.z, player.v.x, player.v.z, this.clock < 2); if (!c.on) continue; } this.active++; const K = KINDS[c.k];
+      n++; if (c.on) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 480 || (n > want && d > 60) || (c.hit > 5 && d > 40) || c.hit > 8) c.on = false; } if (!c.on) { if (n <= want && Math.random() < 0.12) this.spawn(c, P.x, P.z, player.v.x, player.v.z, this.clock < 2); if (!c.on) continue; } this.active++; const K = KINDS[c.k];
       if (c.hit > 0) { c.hit += dt; const f = Math.exp(-1.5 * dt); c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= f; c.vz *= f; c.yaw += c.w * dt; c.w *= f; c.brake = true; }
       else {
         let gap = 999; const fx0 = Math.sin(c.yaw), fz0 = Math.cos(c.yaw); const see = (x: number, y: number, z: number, L: number) => { const dx = x - c.x, dz = z - c.z, a = dx * fx0 + dz * fz0, b = dx * fz0 - dz * fx0; if (a > 0 && a < 46 && Math.abs(b) < 1.9 && Math.abs(y - c.y) < 3) gap = Math.min(gap, a - (K.L + L) / 2); };

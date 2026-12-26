@@ -129,8 +129,12 @@ export class Scenery {
     let last = null; for (let i = 0; i < 26; i++) { const x = 300 + i * 118, z = 560 + i * 62 + 40 * Math.sin(i); if (x > 3300 || z > 3000) break; if (net.nearestDistance(x, z) > 8 && this.w.terrainAt(x, z) > LAKE.level) last = this.add('pylon', x, z, -0.48, 5, 5, 26, 1, true); } void last;
   }
 
-  /** Bridge piers are drawn with the deck; here they become solid. */
-  private piers() { for (const e of this.w.net.edges) for (let i = 2; i < e.n - 1; i += 5) if (e.flag[i] === BRIDGE && e.flag[i + 1] === BRIDGE) { const y0 = this.w.terrainAt(e.x[i], e.z[i]); if (y0 < 1 || e.y[i] - y0 < 4) continue; const k = Scenery.key(Math.floor(e.x[i] / 256), Math.floor(e.z[i] / 256)), c: Collider = { x: e.x[i], z: e.z[i], r: 1.05, hw: 0, hd: 0, c: 1, s: 0, y0: y0 - 2, y1: e.y[i] - 2.4 }, l = this.solidBins.get(k); l ? l.push(c) : this.solidBins.set(k, [c]); } }
+  /** Where a bridge sample stands on the ground: one central pier, or twin columns on the pavements when a street runs below. */
+  private columns(e: Edge, i: number): { x: number; z: number; r: number }[] {
+    if (i % 5 !== 2) return []; const free = (x: number, z: number, pad: number) => { let ok = true; this.w.net.forEachNear(x, z, false, h => { if (h.e !== e && Math.abs(h.d) < h.e.hw + pad && h.y < e.y[i] - 3) ok = false; }); return ok; }, x = e.x[i], z = e.z[i];
+    if (free(x, z, 1.5)) return [{ x, z, r: 1.05 }]; const o = 8.9; return [-1, 1].map(s => ({ x: x - e.tz[i] * o * s, z: z + e.tx[i] * o * s, r: 0.65 })).filter(c => free(c.x, c.z, 0.7));
+  }
+  private piers() { for (const e of this.w.net.edges) for (let i = 2; i < e.n - 1; i += 5) if (e.flag[i] === BRIDGE && e.flag[i + 1] === BRIDGE) for (const p of this.columns(e, i)) { const y0 = this.w.terrainAt(p.x, p.z); if (y0 < 1 || e.y[i] - y0 < 4) continue; const k = Scenery.key(Math.floor(p.x / 256), Math.floor(p.z / 256)), c: Collider = { x: p.x, z: p.z, r: p.r, hw: 0, hd: 0, c: 1, s: 0, y0: y0 - 2, y1: e.y[i] - 2.4 }, l = this.solidBins.get(k); l ? l.push(c) : this.solidBins.set(k, [c]); } }
 
   private landmarks() {
     const w = this.w, lx = coastX(-160) + 34; this.add('lighthouse', lx, -160, 0, 8, 8, 27, 1, true);
@@ -203,7 +207,8 @@ export class Scenery {
     if (fl === BRIDGE) {
       for (const s of [-1, 1]) { const a = (hw + 0.1) * s, b = (hw + 0.55) * s; if (s > 0) { strip(b, -1.7, b, 0.95, C.concrete, 8, 2, 1); strip(a, 0.95, a, 0, C.concrete); strip(b, 0.95, a, 0.95, C.white); } else { strip(b, 0.95, b, -1.7, C.concrete, 8, 2, 1); strip(a, 0, a, 0.95, C.concrete); strip(a, 0.95, b, 0.95, C.white); } }
       strip(-hw - 0.55, -1.7, hw + 0.55, -1.7, C.concrete);
-      if (i % 5 === 2) { const y0 = this.w.terrainAt(e.x[i], e.z[i]), H = e.y[i] - 1.6 - y0 + 2; if (H > 2.5) { g.at(e.x[i], y0 - 2, e.z[i], Math.atan2(e.tx[i], e.tz[i])); g.box(0, 0, 0, Math.min(2.2, hw * 0.4), H, 1.6, C.concrete); g.box(0, H - 1.2, 0, hw * 1.7, 1.2, 1.8, C.concrete); } }
+      const cols = this.columns(e, i); for (const p of cols) { const y0 = this.w.terrainAt(p.x, p.z), H = e.y[i] - 1.6 - y0 + 2; if (H < 2.5) continue; g.at(p.x, y0 - 2, p.z, Math.atan2(e.tx[i], e.tz[i])); g.box(0, 0, 0, p.r * (cols.length > 1 || p.r < 1 ? 1.7 : 2), H, p.r * 1.6, C.concrete); if (p.r > 1) g.box(0, H - 1.2, 0, hw * 1.7, 1.2, 1.8, C.concrete); }
+      if (cols.length && cols[0].r < 1) { g.at(e.x[i], e.y[i] - 2.7, e.z[i], Math.atan2(e.tx[i], e.tz[i])); g.box(0, 0, 0, 19, 1.1, 1.3, C.concrete); }
       return;
     }
     if (fl === TUNNEL) {
