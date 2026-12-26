@@ -46,16 +46,18 @@ export class WorldData {
   }
   /** Highest drivable surface at or just above y: this is what lets cars pass under flyovers and through tunnels. */
   groundAt(x: number, z: number, y: number, o: Ground): Ground {
-    const h = this.terrainAt(x, z, this.tn), top = y + 1.6; let best = -1e9, near = 99;
+    const h = this.terrainAt(x, z, this.tn), top = y + 1.6; let best = -1e9, near = 99, cap = 99;
     o.edge = null; o.d = 99;
     this.net.forEachNear(x, z, false, q => {
       const d = Math.abs(q.d) - q.e.hw, fl = q.e.flag[q.i] || q.e.flag[q.i + 1];
-      if (d < 0.5 && q.y <= top && q.y > best) { best = q.y; o.edge = q.e; o.d = q.d; o.i = q.i; }
+      if (d < 0.5 && q.y <= top) {
+        // square hits beat rounded segment ends, which only fill the wedge outside a bend
+        const end = q.f === 0 || q.f === 1; if (end ? cap > 0 && Math.abs(q.d) < cap : cap > 0 || q.y > best) { best = q.y; o.edge = q.e; o.d = q.d; o.i = q.i; cap = end ? Math.abs(q.d) : 0; }
+      }
       if (!fl && d < near && Math.abs(q.y - y) < 6) near = d;
     });
-    const roadFirst = o.edge && (h > top || best >= h - 0.4);
-    if (roadFirst || (!o.edge && false)) {
-      const e = o.edge!, i = o.i, sl = (e.y[i + 1] - e.y[i]) / (e.s[i + 1] - e.s[i]), m = 1 / Math.sqrt(1 + sl * sl);
+    const hitE = o.edge as Edge | null; if (hitE && (h > top || best > y - 3)) { // on a road: its smooth surface wins over the coarser terrain grid
+      const e = hitE, i = o.i, sl = (e.y[i + 1] - e.y[i]) / (e.s[i + 1] - e.s[i]), m = 1 / Math.sqrt(1 + sl * sl);
       o.y = best; o.nx = -e.tx[i] * sl * m; o.ny = m; o.nz = -e.tz[i] * sl * m; o.surf = e.type === 'dirt' ? SURF.dirt : SURF.road; return o;
     }
     o.edge = null; o.y = h; o.nx = this.tn.x; o.ny = this.tn.y; o.nz = this.tn.z;

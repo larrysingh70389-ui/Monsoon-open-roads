@@ -35,14 +35,14 @@ export class Materials {
       color: `${far ? 'if(vW.x>uHole.x&&vW.x<uHole.y&&vW.z>uHole.z&&vW.z<uHole.w) discard;' : ''}
         vec4 nA=texture2D(uNoise,vW.xz*.0021), nB=texture2D(uNoise,vW.xz*.021), nC=texture2D(uNoise,vW.xz*.17);
         float up=vN.y; vec3 g=mix(vec3(.052,.125,.018),vec3(.135,.215,.032),smoothstep(.3,.7,nA.r));
-        g=mix(g,vec3(.2,.2,.055),smoothstep(.52,.78,nA.g)*.45*(1.-vMix.a)); g=mix(g,vec3(.024,.082,.016),vMix.a*.72); g*=.62+.5*nB.g+.34*nC.b;
+        g=mix(g,vec3(.2,.2,.055),smoothstep(.52,.78,nA.g)*.45*(1.-vMix.a)); g=mix(g,vec3(.024,.082,.016),vMix.a*.72); g*=.42+.62*nB.g+.62*nC.b; g=mix(g,vec3(dot(g,vec3(.33))),.12);
         if(vMix.r>.02){ vec2 p=mat2(.94,.34,-.34,.94)*vW.xz/vec2(64.,46.); vec2 c=floor(p),f=fract(p); float q=h21(c+7.); vec3 fc=q<.42?vec3(.15,.33,.035):q<.6?vec3(.36,.29,.075):q<.78?vec3(.075,.21,.03):vec3(.17,.095,.05);
           float rows=.82+.26*sin((q>.5?f.x:f.y)*(q>.5?92.:70.)); vec2 e=min(f,1.-f)*vec2(64.,46.); float bund=smoothstep(.9,2.1,min(e.x,e.y)); fc*=rows*(.75+.5*nB.g); g=mix(g,mix(vec3(.13,.15,.045),fc,bund),vMix.r); }
         vec3 rock=mix(vec3(.12,.075,.05),vec3(.2,.105,.06),nB.r)*(.5+.9*texture2D(uNoise,vec2(vW.x+vW.z,vW.y*1.7)*.03).g);
         float s=smoothstep(.84,.66,up+(nB.g-.5)*.16); g=mix(g,rock,s);
         vec3 sand=mix(vec3(.52,.4,.24),vec3(.62,.5,.32),nB.g)*(.86+.2*nC.b); float sd=(1.-smoothstep(2.6,4.6,vW.y+(nB.g-.5)*2.2))*step(vW.x,-1900.); sand*=mix(.5,1.,smoothstep(.1,1.3,vW.y)); g=mix(g,sand,sd);
         vec3 dirt=mix(vec3(.2,.115,.062),vec3(.27,.17,.1),nC.b)*(.7+.5*nB.g); g=mix(g,dirt,vMix.b*smoothstep(.2,.55,nB.g+vMix.b*.4)*(1.-sd));
-        vec2 t=abs(fract(vW.xz*.5)-.5); vec3 pave=vec3(.24,.225,.2)*(.72+.4*nB.g)*(1.-.22*step(.47,max(t.x,t.y))); g=mix(g,pave,vMix.g);
+        vec2 t=abs(fract(vW.xz*.42)-.5); vec3 pave=vec3(.23,.205,.17)*(.62+.42*nB.g+.2*nC.b)*(1.-.1*smoothstep(.465,.49,max(t.x,t.y))); g=mix(g,pave,vMix.g);
         g*=1.-.28*uWet; diffuseColor.rgb=g;`,
     });
     this.terrain = terrain(false); this.far = terrain(true);
@@ -57,7 +57,7 @@ export class Materials {
         pud=uWet*tar*smoothstep(.56,.66,n1.r+uWet*.09)*step(.5,1.); wetK=uWet*(tar*.75+.25); diffuseColor.rgb*=1.-.45*wetK-.2*pud;`,
       rough: 'roughnessFactor=mix(roughnessFactor,.34,wetK); roughnessFactor=mix(roughnessFactor,.04,pud);',
       normal: pbr ? 'if(uRain>.05){ vec2 rp=vW.xz*.55; float rr=texture2D(uNoise,rp+uTime*vec2(.31,.17)).b-texture2D(uNoise,rp-uTime*vec2(.21,.27)).b; normal=normalize(normal+vec3(rr,0.,-rr)*.16*pud*uRain); }' : '',
-      emissive: `float lit=fract(vR.z)*2.; if(lit>1.&&uNight>.02){ float m=mod(vR.y-30.,72.); float a=min(abs(m),72.-abs(m)); float b=abs(m-36.); vec2 q1=vec2((vR.x-.93)*14.,a),q2=vec2((vR.x-.07)*14.,b); float pool=exp(-dot(q1,q1)/110.)+exp(-dot(q2,q2)/110.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.66,.34)*pool*1.9*uNight; }`
+      emissive: `float lit=fract(vR.z)*2.; if(lit>1.&&uNight>.02){ float m=mod(vR.y-30.,72.); float a=min(abs(m),72.-abs(m)); float b=abs(m-36.); vec2 q1=vec2((vR.x-.93)*14.,a),q2=vec2((vR.x-.07)*14.,b); float pool=exp(-dot(q1,q1)/110.)+exp(-dot(q2,q2)/110.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.66,.34)*pool*3.2*uNight; }`
         + (pbr ? '' : 'vec3 vd=normalize(vViewPosition); totalEmissiveRadiance+=uHor*wetK*(.05+pud*.3)*pow(1.-max(dot(vd,normal),0.),3.);'),
     });
 
@@ -67,7 +67,7 @@ export class Materials {
       fHead: 'uniform mediump sampler2DArray uArr; varying vec3 vT; varying float vL; varying vec2 vQ; varying vec3 vN; varying vec3 vW; float win=0.; float lamp=0.; float hq=0.;',
       color: `float ly=floor(vL+.5); if(ly>30.5){ lamp=1.; diffuseColor.rgb=vec3(.7); } else { vec4 t=texture(uArr,vec3(vQ,ly)); float vary=texture2D(uNoise,vW.xz*.011+vW.y*.013).g; diffuseColor.rgb=vT*t.rgb*(.82+.36*vary); win=1.-smoothstep(.3,.7,t.a); vec2 c=floor(vQ)+floor(vW.xz*.06); hq=fract(sin(dot(c,vec2(12.98,78.23)))*43758.5);
         if(win>.01){ vec3 r=reflect(normalize(vW-cameraPosition),normalize(vN+.001)); vec3 sk=mix(uHor,uSky,clamp(r.y*1.6+.2,0.,1.)); float sp=pow(max(dot(r,uSunDir),0.),60.); diffuseColor.rgb=mix(diffuseColor.rgb*.45,vec3(0.),.2); totalWin=(sk*(.32+.3*vT)+uSunCol*sp*1.5)*win*(1.-.6*uNight); } diffuseColor.rgb*=1.-.2*uWet; }`,
-      emissive: 'totalEmissiveRadiance+=totalWin; float on=step(.52,hq)*win; totalEmissiveRadiance+=on*uNight*mix(vec3(1.,.72,.38),vec3(.75,.9,1.),step(.86,hq))*.85; totalEmissiveRadiance+=lamp*vT*(.25+uNight*4.); if(vL>9.5&&vL<30.) totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;',
+      emissive: 'totalEmissiveRadiance+=totalWin; float on=step(.52,hq)*win; totalEmissiveRadiance+=on*uNight*mix(vec3(1.,.66,.3),vec3(.6,.8,1.),step(.86,hq))*(.25+.45*fract(hq*7.)); totalEmissiveRadiance+=lamp*vT*(.25+uNight*4.); if(vL>9.5&&vL<30.) totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;',
     });
     const ob = this.building.onBeforeCompile; this.building.onBeforeCompile = (s: any) => { ob(s); s.fragmentShader = s.fragmentShader.replace('float hq=0.;', 'float hq=0.; vec3 totalWin=vec3(0.);'); };
 

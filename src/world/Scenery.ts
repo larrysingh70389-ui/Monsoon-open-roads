@@ -22,7 +22,7 @@ export class Scenery {
   static key = (cx: number, cz: number) => (cx + 64) * 256 + cz + 64;
 
   constructor(private w: WorldData) {
-    this.city(); this.industry(); this.villages(); this.roadside(); this.landmarks();
+    this.city(); this.industry(); this.villages(); this.roadside(); this.landmarks(); this.piers();
   }
   items(cx: number, cz: number) { return this.bins.get(Scenery.key(cx, cz)) || []; }
   solids(cx: number, cz: number) { return this.solidBins.get(Scenery.key(cx, cz)) || []; }
@@ -129,13 +129,16 @@ export class Scenery {
     let last = null; for (let i = 0; i < 26; i++) { const x = 300 + i * 118, z = 560 + i * 62 + 40 * Math.sin(i); if (x > 3300 || z > 3000) break; if (net.nearestDistance(x, z) > 8 && this.w.terrainAt(x, z) > LAKE.level) last = this.add('pylon', x, z, -0.48, 5, 5, 26, 1, true); } void last;
   }
 
+  /** Bridge piers are drawn with the deck; here they become solid. */
+  private piers() { for (const e of this.w.net.edges) for (let i = 2; i < e.n - 1; i += 5) if (e.flag[i] === BRIDGE && e.flag[i + 1] === BRIDGE) { const y0 = this.w.terrainAt(e.x[i], e.z[i]); if (y0 < 1 || e.y[i] - y0 < 4) continue; const k = Scenery.key(Math.floor(e.x[i] / 256), Math.floor(e.z[i] / 256)), c: Collider = { x: e.x[i], z: e.z[i], r: 1.05, hw: 0, hd: 0, c: 1, s: 0, y0: y0 - 2, y1: e.y[i] - 2.4 }, l = this.solidBins.get(k); l ? l.push(c) : this.solidBins.set(k, [c]); } }
+
   private landmarks() {
     const w = this.w, lx = coastX(-160) + 34; this.add('lighthouse', lx, -160, 0, 8, 8, 27, 1, true);
     for (let z = -2650; z < 2700; z += 74) { const q = hash2(z, 5); if (q < 0.55) continue; const x = coastX(z) + 22 + q * 14; if (w.net.nearestDistance(x, z) > 8 && w.terrainAt(x, z) > 0.6) this.add('boat', x, z, q * 9, 2.4, 8, 1.6, 0.9, false); }
     for (let i = 0; i < 60; i++) { const x = 300 + hash2(i, 1) * 2900, z = 1000 + hash2(i, 2) * 1900; if (regionAt(x, z) === 'plains' && w.net.nearestDistance(x, z) > 14 && w.terrainAt(x, z) > LAKE.level + 1.5 && !this.blocked(x, z, 4)) this.add(i % 5 ? 'hay' : 'pumphouse', x, z, hash2(i, 3) * 6, i % 5 ? 4.4 : 4, 4, 3.4, i % 5 ? 2 : 1, false); }
     for (let i = 0; i < 9; i++) { const z = 1050 + i * 190, x = -1130 + 150 * Math.sin(i * 1.9); if (w.net.nearestDistance(x, z) > 30) this.add('turbine', x, z, 0.5, 3, 3, 62, 1.6, true); }
-    const v = w.net.nodes.V; for (let i = 0; i < 4; i++) this.add('chai', v.x + 17 + i * 6, v.z + 12 - i, -1.4, 4.5, 3, 3); this.add('mast', v.x + 34, v.z - 18, 0, 3, 3, 40, 1, true);
-    const c = w.net.nodes.H; this.add('temple', c.x + 24, c.z - 26, 0.6, 10, 10, 13); this.add('chai', c.x - 20, c.z + 15, 2.4, 4.5, 3, 3);
+    const v = w.net.nodes.V; for (let i = 0; i < 4; i++) if (w.net.nearestDistance(v.x + 17 + i * 6, v.z + 12) > 4) this.add('chai', v.x + 17 + i * 6, v.z + 12 - i, -1.4, 4.5, 3, 3); if (w.net.nearestDistance(v.x + 34, v.z - 18) > 5) this.add('mast', v.x + 34, v.z - 18, 0, 3, 3, 40, 1, true);
+    const c = w.net.nodes.H; for (const [k, dx, dz, a, s, h] of [['temple', 26, -34, 0.6, 10, 13], ['temple', -30, -34, 0.6, 10, 13], ['chai', -26, 34, 2.4, 4, 3], ['chai', 30, 6, -1.2, 4, 3], ['house', 34, 36, 0.4, 11, 3.4], ['house', -38, -6, 1.9, 11, 3.4]] as [Kind, number, number, number, number, number][]) if (w.net.nearestDistance(c.x + dx, c.z + dz) > 7) this.add(k, c.x + dx, c.z + dz, a, s, s - 1, h);
   }
 
   emit(g: Geo, it: Item) {

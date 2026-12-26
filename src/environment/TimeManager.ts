@@ -6,9 +6,9 @@ import type { WeatherManager } from './WeatherManager';
 const col = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 // linear-light palettes by sun height
 const KEY = [
-  { e: -0.32, sky: col(0.006, 0.012, 0.035), hor: col(0.018, 0.03, 0.06), sun: col(0.22, 0.3, 0.5), amb: 0.62 },
-  { e: -0.08, sky: col(0.03, 0.05, 0.14), hor: col(0.24, 0.13, 0.13), sun: col(0.35, 0.3, 0.42), amb: 0.62 },
-  { e: 0.03, sky: col(0.1, 0.19, 0.38), hor: col(0.95, 0.4, 0.14), sun: col(2.1, 0.85, 0.32), amb: 0.8 },
+  { e: -0.32, sky: col(0.006, 0.012, 0.035), hor: col(0.018, 0.03, 0.06), sun: col(0.3, 0.42, 0.7), amb: 1.35 },
+  { e: -0.08, sky: col(0.03, 0.05, 0.14), hor: col(0.24, 0.13, 0.13), sun: col(0.4, 0.36, 0.5), amb: 1.2 },
+  { e: 0.03, sky: col(0.1, 0.19, 0.38), hor: col(0.95, 0.4, 0.14), sun: col(2.5, 1.12, 0.46), amb: 1 },
   { e: 0.22, sky: col(0.12, 0.3, 0.62), hor: col(0.78, 0.63, 0.45), sun: col(3, 2.1, 1.3), amb: 1 },
   { e: 0.6, sky: col(0.1, 0.29, 0.66), hor: col(0.5, 0.68, 0.84), sun: col(3.2, 2.9, 2.45), amb: 1.15 },
 ];

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monsoon: Open Roads</title>
+<meta name="claude:search" content="Monsoon: Open Roads is a 3D open-world racing game that runs in the browser. Players drive fifteen original cars across a fictional Indian region of coast, mountain hairpins, city, fields and factories, enter races and drift events, and upgrade cars in a garage. It has touch, tilt, gamepad and keyboard controls, changing weather and a day and night cycle. A driving game or car simulator for phones and desktops.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b3a3d"><meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <div id="ui"></div>
+  <div id="boot"><div class="sky"></div>
+    <svg class="hills" viewBox="0 0 800 260" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150L70 110 130 140 220 60 300 120 360 85 450 140 540 70 640 130 720 95 800 130V260H0Z" fill="#17595c"/><path d="M0 200L90 160 190 195 290 140 400 190 520 150 640 200 740 165 800 185V260H0Z" fill="#0e4346"/><path d="M0 260V235Q200 205 400 232T800 222V260Z" fill="#072a2d"/><path d="M330 260Q380 236 402 231 420 228 412 236 402 246 470 260Z" fill="#33474a"/></svg>
+    <div class="card"><h1>Monsoon</h1><p class="sub">Open Roads</p><div class="bar"><i id="bootbar"></i></div><p id="bootmsg">Loading</p></div>
+  </div>
+</div>
+<script>
+  // Never leave a blank screen: any failure before or during start-up is explained here.
+  window.fatal = function (title, text) { var b = document.getElementById('boot'); if (!b) { b = document.createElement('div'); b.id = 'boot'; document.getElementById('stage').appendChild(b); } b.className = 'bad'; b.textContent = ''; var c = document.createElement('div'); c.className = 'card'; var h = document.createElement('h2'); h.textContent = title; var p = document.createElement('p'); p.textContent = text; var r = document.createElement('button'); r.textContent = 'Reload'; r.onclick = function () { location.reload(); }; c.appendChild(h); c.appendChild(p); c.appendChild(r); b.appendChild(c); };
+  window.addEventListener('error', function (e) { if (!window.__started) window.fatal('The game could not start', (e.message || 'A file failed to load.') + ' Check your connection and reload. If it keeps happening, update Chrome.'); });
+  window.addEventListener('unhandledrejection', function (e) { if (!window.__started) window.fatal('The game could not start', String((e.reason && e.reason.message) || e.reason)); });
+</script>
+<script type="module" src="game.js" onerror="fatal('The game could not load','game.js did not download. Check your connection and reload.')"></script>
+<noscript>Monsoon: Open Roads needs JavaScript.</noscript>
+</body>
+</html>

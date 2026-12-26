@@ -138,9 +138,13 @@ export class RoadNetwork {
     for (let i = 0; i < n; i++) h[i] = clamp(h[i], Math.max(A.y - g * i, C.y - g * (n - 1 - i)), Math.min(A.y + g * i, C.y + g * (n - 1 - i)));
     blur(h, w);
     if (opt?.fly) for (let i = 0; i < n; i++) { const s = e.s[i]; h[i] += 9 * smooth(110, 330, s) * (1 - smooth(len - 330, len - 110, s)); }
-    const da = A.y - h[0], db = C.y - h[n - 1], R = Math.min(170, len * 0.45);
-    for (let i = 0; i < n; i++) { const s = e.s[i]; e.y[i] = h[i] + da * (1 - smooth(0, R, s)) + db * (1 - smooth(0, R, len - s)); }
-    for (let i = 0; i < n; i++) { const s = Math.min(e.s[i], len - e.s[i]); const Y = e.s[i] < len / 2 ? A.y : C.y; if (s < 34) e.y[i] = lerp(Y, e.y[i], smooth(14, 34, s)); }
+    const da = A.y - h[0], db = C.y - h[n - 1], R = Math.min(220, len * 0.45), pin = Math.max(1, Math.ceil(15 / ds));
+    for (let i = 0; i < n; i++) { const s = e.s[i]; h[i] += da * (1 - smooth(0, R, s)) + db * (1 - smooth(0, R, len - s)); }
+    // level pads at both junctions, then share out any grade that is too steep, then round off the kinks
+    const level = () => { for (let i = 0; i <= pin; i++) { h[i] = A.y; h[n - 1 - i] = C.y; } }, gm = g * (opt?.fly ? 1.5 : 1.08); level();
+    for (let it = 0; it < 500; it++) { let bad = false; for (let i = pin; i < n - 1 - pin; i++) { const d = h[i + 1] - h[i]; if (Math.abs(d) > gm) { const k = (Math.abs(d) - gm) * Math.sign(d) * 0.5; h[i] += k; h[i + 1] -= k; bad = true; } } level(); if (!bad) break; }
+    for (let q = 0; q < 6; q++) { const o = Float32Array.from(h); for (let i = 2; i < n - 2; i++) h[i] = (o[i - 2] + 2 * o[i - 1] + 2 * o[i] + 2 * o[i + 1] + o[i + 2]) / 8; }
+    e.y.set(h);
     A.edges.push(e.i); C.edges.push(e.i); this.edges.push(e); this.totalLength += len;
   }
 
@@ -219,7 +223,7 @@ export class RoadNetwork {
       let d = Math.abs(h.d) - h.e.hw; if (d < near) near = d;
       // hold the cut open only in front of a tunnel mouth, not over it
       if ((h.f === 0 && h.i > 0 && h.e.flag[h.i - 1] === TUNNEL) || (h.f === 1 && h.i + 2 < h.e.n && h.e.flag[h.i + 2] === TUNNEL)) d = Math.max(d, 0) * 5 + Math.hypot(x - h.e.x[h.f ? h.i + 1 : h.i], z - h.e.z[h.f ? h.i + 1 : h.i]) * 4;
-      const y = h.y - 0.12, inner = h.e.type === 'dirt' ? 3 : h.e.type === 'city' ? 9 : 5;
+      const y = h.y - 0.2, inner = h.e.type === 'dirt' ? 7 : 8.5;
       const w = 1 - smooth(inner, Math.min(inner + 10 + Math.abs(b - y) * 1.5, 58), d); if (w <= 0) return;
       const k = w * w * w * w / (0.4 + Math.max(d, 0)); sw += k; sh += k * y; if (w > m) m = w;
     });
