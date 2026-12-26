@@ -10,7 +10,7 @@ These steps follow GitHub's website as of 2026. They have not been tried on a ph
 
 ## First: unpack the ZIP
 
-Open the **Files** app, go to Downloads, tap `monsoon-open-roads-v1.1.0.zip`, then **Extract**. The ZIP itself is also needed for route B, so keep it.
+Open the **Files** app, go to Downloads, tap `monsoon-open-roads-v1.2.0.zip`, then **Extract**. The ZIP itself is also needed for route B, so keep it.
 
 ## Route A: get the game online (about 5 minutes)
 
@@ -26,13 +26,13 @@ Open the **Files** app, go to Downloads, tap `monsoon-open-roads-v1.1.0.zip`, th
 GitHub's upload page cannot unpack a ZIP and phones cannot upload folders, so this uses a Codespace: a small computer that runs in the browser. Personal accounts get a free monthly allowance.
 
 1. Create a repository as in route A, steps 1 and 2. Use a new name if you already did route A.
-2. Upload `monsoon-open-roads-v1.1.0.zip` (the ZIP, not its contents) with **Add file**, **Upload files**. Commit.
+2. Upload `monsoon-open-roads-v1.2.0.zip` (the ZIP, not its contents) with **Add file**, **Upload files**. Commit.
 3. Tap **Code**, then **Codespaces**, then **Create codespace on main**. Wait for the editor to load.
 4. Open the terminal: menu (three lines), **Terminal**, **New Terminal**. Paste these lines one at a time:
 
 ```
-unzip -q monsoon-open-roads-v1.1.0.zip
-rm -rf monsoon-open-roads/.git monsoon-open-roads-v1.1.0.zip
+unzip -q monsoon-open-roads-v1.2.0.zip
+rm -rf monsoon-open-roads/.git monsoon-open-roads-v1.2.0.zip
 cp -a monsoon-open-roads/. .
 rm -rf monsoon-open-roads
 npm ci
@@ -48,7 +48,7 @@ npm run build
 
 ```
 git add -A
-git commit -m "Monsoon: Open Roads 1.1.0"
+git commit -m "Monsoon: Open Roads 1.2.0"
 git push
 ```
 

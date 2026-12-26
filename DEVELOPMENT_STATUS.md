@@ -13,7 +13,8 @@
 | 6 Garage | Buying, selling, 8 upgrades x 3 stages, tuning, paint, wheels, spoilers, kits, decals; versioned saves with backup |
 | 7 Expansion | All five regions, all fifteen cars |
 | 8 Polish | Automatic quality, battery saver, failure screens |
-| 9 Deployment | Workflow and single-file build written; no public address yet |
+| 9 Deployment | Live on GitHub Pages from the single-file build |
+| 10 Graphics and sound (1.2.0) | Materials, sky, water, particles, contact shading; 15 engine voices, world sound, tunnels |
 
 ## Different from the brief, and why
 
@@ -24,11 +25,11 @@
 
 ## Not done
 
-- Ambient occlusion, screen-space reflections, motion blur, occlusion culling, GPU texture compression (textures are generated, not downloaded).
+- Screen-space reflections (wet roads reflect the sky and nearby lamps, not buildings or cars), motion blur, occlusion culling, GPU texture compression (textures are generated, not downloaded).
 - Pedestrians, drivable car parks, damage model.
 - Turning between menu items with a gamepad moves focus only; pressing A relies on the browser.
 - Tilt steering needs a page that allows motion sensors: it is tested over https with emulated sensors, and does not work inside a Claude artifact.
 
 ## Not tested
 
-Nothing here has run on a physical phone. Frame rate on real Android GPUs is unknown. See `TESTING.md`.
+Nothing here has been measured on a physical phone. Frame rate on real Android GPUs, and how the sound comes across on a phone speaker, are unknown. See `TESTING.md`.

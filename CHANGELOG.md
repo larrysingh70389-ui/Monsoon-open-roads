@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.0
+
+Graphics and sound. Saves, cars, races, regions, controls and handling are unchanged.
+
+Graphics
+- Paint with metallic flake, lacquer reflections of the live sky, and road film when wet. Tinted glass with rain on it. Moulded lamp lenses.
+- Roads: worn markings, patches, dusty edges, surface grain, rippling puddles, lamps streaking across wet tarmac.
+- Ground, rock, sand and paddy detail, light through leaves, new foliage, building weathering and lit rooms, city glow at night.
+- Sky with lit clouds, high cirrus, moon, stars and sunset band. Haze that glows towards the sun and thickens in valleys. Cloud shadows.
+- Headlight shafts in rain, fog and dark; reversing lamps; splashes, sparks, better smoke and spray.
+- Sea with depth colour, foam and whitecaps; waterfalls.
+- Contact shading (ambient occlusion), optional from Medium, on when Ultra is chosen by hand.
+- Chase camera settles over bumps and landings. Follows the Camera shake setting.
+
+Sound
+- Every car has its own synthesised engine: firing order, exhaust pipes, induction, overrun, and turbo, supercharger, electric motor, gear whine or exhaust crackle where the car has them.
+- Separate front and rear tyre squeal, locked wheels, gravel, sand, wet road, scraping, suspension thumps, layered crashes.
+- Rain on road and roof, distance-delayed thunder, forest and mountain wind, sea, waterfalls, city, passing traffic, birds, crickets and frogs, placed left and right.
+- Tunnel reverberation. Muffled world from the cockpit.
+- New World volume in Settings > Audio.
+
+Performance
+- Very low and Low cost about the same as 1.1.0. Medium and High cost 13 to 19% more to draw. Heavy effects need a deliberate choice.
+- Sky is drawn last, so hidden sky costs nothing. Fewer sound layers on low presets and battery saver.
+
+Tests
+- 8 more unit tests; new preset, sound and long-drive suites.
+
 ## 1.1.0
 
 Release preparation. Saves from 1.0.0 load unchanged.

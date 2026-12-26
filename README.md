@@ -52,6 +52,9 @@ npx playwright install chromium   # once, for the next three
 npm run test:browser  # 18-step acceptance run on an emulated phone
 npm run test:compat   # https, sub-path, tilt, touch, failure screens
 npm run test:perf     # draw calls, triangles, script time, memory
+npm run test:presets  # every graphics preset in six conditions
+npm run test:audio    # sound, volumes, mute, tunnel reverb
+npm run test:long     # an hour of driving in accelerated time, memory watched
 ```
 
 ## Where things are
@@ -61,6 +64,7 @@ npm run test:perf     # draw calls, triangles, script time, memory
 - `src/racing/EventDatabase.ts`: events, championships, speed traps, landmarks.
 - `src/physics/`: suspension, tyres, drivetrain. Fixed 120 Hz step for the player, 60 Hz for rivals.
 - `src/core/QualityGovernor.ts`: automatic graphics quality.
+- `src/audio/EngineSynth.ts`: engine sound synthesis. `AudioManager.ts` mixes it with everything else.
 - `src/core/Game.ts`: ties the systems together.
 
 ## Licences
