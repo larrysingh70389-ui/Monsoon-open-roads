@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math';
-import { glassMaterial, paintMaterial } from '../rendering/Materials';
+import { glassMaterial, lens, paintMaterial } from '../rendering/Materials';
 import type { Look } from '../garage/Upgrades';
 import type { VehicleConfig } from './VehicleDatabase';
 
@@ -86,7 +86,7 @@ export function buildBody(c: VehicleConfig, look?: Partial<Look>, detail = 1): P
   // floor, wheel wells
   P.dark.col = [0.012, 0.012, 0.013]; const fy = b.sill + 0.03; P.dark.box(0, fy + 0.05, Z(0.5), c.W * 0.8, 0.12, L * 0.9); for (const t of [tf, tr]) { const y1 = Math.min(c.wheelR + ra * 0.95, top(t) - 0.09), y0 = c.wheelR * 0.7; P.dark.box(0, (y0 + y1) / 2, Z(t), c.track - c.wheelW * 0.9, y1 - y0, ra * 1.96); } P.dark.box(0, (b.belt + fy) / 2, Z((tf + tr) / 2), c.W * 0.84, b.belt - fy - 0.08, c.wb - 2 * ra);
   if (detail) {
-    P.dark.col = [0.03, 0.03, 0.032]; for (const s of [-1, 1]) P.dark.box(s * (c.W / 2 - 0.05 + kit * 0.03), b.sill - 0.015 - kit * 0.03, Z((tf + tr) / 2), 0.07, 0.07 + kit * 0.04, c.wb - 2 * ra - 0.05);
+    P.dark.col = [0.03, 0.03, 0.032]; { const y0 = l1 + H1 * 0.36, y1 = Math.min(ty + 0.12, l1 + H1 * 0.97), x = w1 * 0.66; face(P.dark, -1, -x, x, y0 - 0.004, y0 + 0.003, 0.004); for (const s of [-1, 1]) face(P.dark, -1, s * x - 0.0035, s * x + 0.0035, y0, y1, 0.004); } for (const s of [-1, 1]) P.dark.box(s * (c.W / 2 - 0.05 + kit * 0.03), b.sill - 0.015 - kit * 0.03, Z((tf + tr) / 2), 0.07, 0.07 + kit * 0.04, c.wb - 2 * ra - 0.05);
     if (b.face !== 'box') for (let i = -4; i < 4; i++) { const xa = (i / 4) * w0 * 0.98, xb = ((i + 1) / 4) * w0 * 0.98, e = 0.035 + kit * 0.03, y = lo - 0.005 - kit * 0.015; P.dark.quad([xa, y, F(xa) + e], [xb, y, F(xb) + e], [xb, y + 0.012, F(xb) - 0.3], [xa, y + 0.012, F(xa) - 0.3]); P.dark.quad([xa, y - 0.03, F(xa) + e], [xb, y - 0.03, F(xb) + e], [xb, y, F(xb) + e], [xa, y, F(xa) + e]); }
     const d1 = Math.max(k0 + 0.02, tf + ra / L + 0.012), d2 = Math.min(lerp(k1, k2, 0.95), tr - ra / L * 0.55); for (const t of [d1, d2]) patch(P.dark, t, t + 0.0022, 0.25, 4, 1, 10, 0.004); patch(P.dark, d1, d2, 0.25, 0.31, 6, 1, 0.004); patch(P.metal, d2 - 0.045, d2 - 0.012, 3.2, 3.35, 1, 1, 0.022); patch(P.dark, 0.06, k0 - 0.01, 4.55, 4.6, 8, 1, 0.004); // shut lines
     for (const s of [-1, 1]) { const x = width(k0 + 0.05) * 0.93, y = b.belt + 0.1; P.paint.box(s * (x + 0.1), y, Z(k0 + 0.055), 0.19, 0.12, 0.09, 0.9, 0.8); P.dark.box(s * (x + 0.0), y - 0.06, Z(k0 + 0.05), 0.1, 0.03, 0.05); P.dark.box(s * (x + 0.1), y, Z(k0 + 0.055) - 0.048, 0.17, 0.1, 0.004); }
@@ -132,7 +132,7 @@ export class CarModel {
     const P = buildBody(c, look), S = sharedMats(), col = new THREE.Color(look.color);
     this.paint = paintMaterial({ color: col, finish: look.finish, hq });
     const glass = glassMaterial(look.tint);
-    this.lamp = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.15, metalness: 0.2, emissive: 0xfff2d8, emissiveIntensity: 0.15, side: THREE.DoubleSide }); this.brake = new THREE.MeshStandardMaterial({ color: 0x7a0a0a, roughness: 0.25, emissive: 0xff0a05, emissiveIntensity: 0.12, side: THREE.DoubleSide });
+    this.lamp = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.15, metalness: 0.2, emissive: 0xfff2d8, emissiveIntensity: 0.15, side: THREE.DoubleSide }); lens(this.lamp); this.brake = new THREE.MeshStandardMaterial({ color: 0x7a0a0a, roughness: 0.25, emissive: 0xff0a05, emissiveIntensity: 0.12, side: THREE.DoubleSide }); lens(this.brake);
     const add = (p: Part, m: any, cab = false) => { if (!p.ix.length) return; const o = new THREE.Mesh(p.geo(p !== P.dark && p !== P.metal), m); o.castShadow = shadows; o.receiveShadow = false; this.shell.add(o); if (cab) this.cabin.push(o); };
     add(P.paint, this.paint); add(P.cabin, this.paint, true); add(P.glass, glass, true); add(P.dark, S.dark); add(P.metal, S.metal); add(P.decal, S.decal); add(P.head, this.lamp); add(P.tail, this.brake); this.root.add(this.shell);
     const g = buildWheel(c, look.rim), rm = new THREE.MeshStandardMaterial({ vertexColors: true, color: RIM_COLORS[look.rimColor] ?? 0xc9ccd0, metalness: 0.75, roughness: 0.3, side: THREE.DoubleSide });

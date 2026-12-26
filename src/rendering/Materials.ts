@@ -49,6 +49,8 @@ export function paintMaterial(o: { color: any; finish: number; hq: boolean }) {
       ${coat && !o.hq ? 'vec3 sk=mix(uHor*.35,mix(uHor,uSky,clamp(r.y*1.7,0.,1.)),smoothstep(-.08,.06,r.y)); totalEmissiveRadiance+=sk*(.035+.6*fr); totalEmissiveRadiance+=uSunCol*pow(max(dot(r,uSunDir),0.),220.)*2.2;' : ''}
       ${pearl ? 'totalEmissiveRadiance+=vec3(.05,.16,.2)*pow(1.-nv,2.2)*(uHor*1.2+.05);' : ''} }` });
 }
+/** Moulded lamp lens: ribs, a bright bulb area and a darker edge, all from the car's own coordinates. */
+export function lens(m: any) { return patch(m, { key: 'lens', fog: false, vHead: 'varying vec3 vP;', vBody: 'vP=position;', fHead: 'varying vec3 vP;', emissive: '{ vec2 q=vP.xy*vec2(46.,60.); float near=smoothstep(16.,3.,length(vViewPosition)); vec2 c=abs(fract(q)-.5); float rib=mix(1.,.55+.9*smoothstep(.5,.1,max(c.x,c.y)),near); totalEmissiveRadiance*=rib; diffuseColor.rgb*=mix(1.,rib,.6); }' }); }
 /** Near-black tinted glass that still shows sky, sun and rain. */
 export function glassMaterial(tint: number) {
   return patch(new THREE.MeshStandardMaterial({ color: [0x3c5560, 0x0a0d10, 0x020203][tint] ?? 0x0a0d10, metalness: 0.4, roughness: 0.05, side: THREE.DoubleSide, envMapIntensity: 1.5 }), { key: 'glass', fog: false, vHead: 'varying vec3 vP;', vBody: 'vP=position;', fHead: 'varying vec3 vP;',
@@ -116,15 +118,15 @@ export class Materials {
           ${hi ? 'vec3 tg=normalize(vec3(N.z,0.,-N.x)+1e-4); vec2 f=fract(vQ)-.5; vec2 bw=f+vec2(dot(V,tg),V.y)/max(-dot(V,N),.22)*.34; float ins=step(max(abs(bw.x),abs(bw.y)),.5); room=mix(.4,1.,ins)*(.75+.5*step(.1,bw.x*(hq-.5)));' : ''}
           float cur=step(.72,fract(hq*13.)); diffuseColor.rgb=mix(diffuseColor.rgb*.45,mix(vec3(.02),vec3(.3,.25,.2),cur*.8)*room,.6); totalWin=(sk*(.3+.32*vT)*fr*1.25+uSunCol*sp*2.2)*win*(1.-.6*uNight); }
         diffuseColor.rgb*=1.-.22*uWet; } diffuseColor.rgb*=cloudShade(vW.xz);`,
-      emissive: 'totalEmissiveRadiance+=totalWin; float on=step(.5,hq)*win; totalEmissiveRadiance+=on*uNight*mix(vec3(1.,.62,.28),vec3(.6,.8,1.),step(.86,hq))*(.22+.5*fract(hq*7.))*room; totalEmissiveRadiance+=lamp*vT*(.25+uNight*4.); if(vL>9.5&&vL<30.) totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;',
+      emissive: 'totalEmissiveRadiance+=totalWin; float on=step(.5,hq)*win; totalEmissiveRadiance+=on*uNight*mix(vec3(1.,.62,.28),vec3(.6,.8,1.),step(.86,hq))*(.22+.5*fract(hq*7.))*room; totalEmissiveRadiance+=lamp*vT*(.25+uNight*4.); if(vL<30.) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*.5*(1.-abs(vN.y))*exp(-max(vQ.y,0.)*.55); if(vL>9.5&&vL<30.) totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;',
     });
 
     this.leaf = SHARED.leaf;
     const sway = 'float sw=max(transformed.y-1.5,0.)*.012*(.4+uWind*1.6); vec3 ip=instanceMatrix[3].xyz; transformed.x+=sin(uTime*1.5+ip.x*.3+transformed.y*.4)*sw; transformed.z+=cos(uTime*1.2+ip.z*.3)*sw; transformed.y+=sin(uTime*3.1+ip.x+transformed.x*2.)*sw*.18;';
-    const through = 'vec3 vd=viewToWorld(-normalize(vViewPosition)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.25,1.1,.5)*uSunCol*pow(max(dot(vd,uSunDir),0.),3.)*.75*(1.-uCloud*.8)*(1.-uNight);';
-    const tree = (far: boolean) => patch(new THREE.MeshLambertMaterial({ map: this.leaf, vertexColors: true, alphaTest: far ? 0 : 0.42, side: far ? THREE.FrontSide : THREE.DoubleSide }), { key: 'tree' + far, vHead: 'varying vec3 vI;', vBody: 'vI=instanceMatrix[3].xyz;' + (far ? '' : sway), fHead: 'varying vec3 vI;', color: 'float tv=fract(vI.x*.37+vI.z*.21); diffuseColor.rgb*=mix(vec3(1.35,1.6,1.3),vec3(1.85,1.55,.95),tv*tv)*(1.-.2*uWet)*cloudShade(vI.xz);', emissive: through });
+    const through = 'vec3 vd=viewToWorld(-normalize(vViewPosition)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.25,1.1,.5)*uSunCol*pow(max(dot(vd,uSunDir),0.),3.)*.5*(1.-uCloud*.8)*(1.-uNight);';
+    const tree = (far: boolean) => patch(new THREE.MeshLambertMaterial({ map: this.leaf, vertexColors: true, alphaTest: far ? 0 : 0.42, side: far ? THREE.FrontSide : THREE.DoubleSide }), { key: 'tree' + far, vHead: 'varying vec3 vI;', vBody: 'vI=instanceMatrix[3].xyz;' + (far ? '' : sway), fHead: 'varying vec3 vI;', color: 'float tv=fract(vI.x*.37+vI.z*.21); diffuseColor.rgb*=mix(vec3(2.9,2.6,2.3),vec3(3.7,2.8,1.7),tv*tv)*(.72+.56*texture2D(uNoise,vI.xz*.13+vMapUv*2.).g)*(1.-.2*uWet)*cloudShade(vI.xz);', emissive: through });
     this.tree = tree(false); this.treeFar = tree(true);
-    this.grass = patch(new THREE.MeshLambertMaterial({ map: SHARED.grass, alphaTest: 0.4, side: THREE.DoubleSide }), { key: 'grass', vHead: 'varying float vH;', vBody: 'vH=uv.y; vec3 ip=instanceMatrix[3].xyz; float gu=texture2D(uNoise,ip.xz*.006+uTime*vec2(.03,.02)*(.4+uWind)).r-.5; transformed.x+=(sin(uTime*2.1+ip.x)*.07+gu*.5)*uv.y*(.4+uWind*2.);', fHead: 'varying float vH;', color: 'diffuseColor.rgb*=mix(.5,1.25,vH);', emissive: through });
+    this.grass = patch(new THREE.MeshLambertMaterial({ map: SHARED.grass, alphaTest: 0.4, side: THREE.DoubleSide }), { key: 'grass', vHead: 'varying float vH;', vBody: 'vH=uv.y; vec3 ip=instanceMatrix[3].xyz; float gu=texture2D(uNoise,ip.xz*.006+uTime*vec2(.03,.02)*(.4+uWind)).r-.5; transformed.x+=(sin(uTime*2.1+ip.x)*.07+gu*.5)*uv.y*(.4+uWind*2.);', fHead: 'varying float vH;', color: 'diffuseColor.rgb*=mix(vec3(.42,.36,.4),vec3(1.12,1.,1.3),vH);', emissive: through });
     this.puff = SHARED.puff; this.glow = SHARED.glow; this.own = [this.terrain, this.far, this.road, this.building, this.tree, this.treeFar, this.grass, roads.uRoad.value, arr.uArr.value];
   }
   /** Frees programs and the large texture arrays. Call only when no chunk still uses this set. */

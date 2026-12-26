@@ -56,7 +56,7 @@ export function roadLayers(size: number, aniso: number) {
     (g, s) => { asphalt(g, s, 70, 2); tracks(g, s, [0.1, 0.2, 0.33, 0.43, 0.57, 0.67, 0.8, 0.9]); line(g, s, 0.488, 0.009, Y); line(g, s, 0.512, 0.009, Y); for (const u of [0.265, 0.735]) line(g, s, u, 0.009, W, 0.2, 0.55); line(g, s, 0.03, 0.01, W); line(g, s, 0.97, 0.01, W); },
     (g, s) => { asphalt(g, s, 86, 3); tracks(g, s, [0.2, 0.38, 0.62, 0.8]); line(g, s, 0.5, 0.015, Y); line(g, s, 0.05, 0.014, W); line(g, s, 0.95, 0.014, W); const r = rng(3); g.fillStyle = 'rgba(50,50,52,.5)'; for (let i = 0; i < 4; i++) g.fillRect(r() * s, r() * s, s * 0.12, s * 0.08); },
     (g, s) => { asphalt(g, s, 82, 4); tracks(g, s, [0.18, 0.32, 0.68, 0.82]); line(g, s, 0.5, 0.012, W, 0.05, 0.3); line(g, s, 0.5, 0.012, W, 0.55, 0.8); line(g, s, 0.04, 0.011, Y); line(g, s, 0.96, 0.011, Y); },
-    (g, s) => { const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x / s, rut = Math.exp(-((Math.abs(u - 0.5) - 0.2) ** 2) / 0.006), n = fbm(x / 22, y / 22, 3) * 16 + hash2(x, y) * 16, e = Math.min(1, Math.min(u, 1 - u) * 9), k = (y * s + x) * 4; d[k] = 142 + n - rut * 26; d[k + 1] = 96 + n * 0.85 - rut * 20; d[k + 2] = 62 + n * 0.6 - rut * 15; if (Math.abs(u - 0.5) < 0.07 && noise(x / 9, y / 9) > 0) { d[k] = 96 + n; d[k + 1] = 106 + n; d[k + 2] = 48 + n; } d[k + 3] = 255 * e; } g.putImageData(im, 0, 0); },
+    (g, s) => { const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x / s, rut = Math.exp(-((Math.abs(u - 0.5) - 0.2) ** 2) / 0.006), n = fbm(x / 22, y / 22, 3) * 16 + hash2(x, y) * 16, e = Math.min(1, Math.min(u, 1 - u) * 9), k = (y * s + x) * 4; d[k] = 142 + n - rut * 26; d[k + 1] = 96 + n * 0.85 - rut * 20; d[k + 2] = 62 + n * 0.6 - rut * 15; const sc = 256 / s, tuft = Math.max(0, Math.min(1, (0.115 - Math.abs(u - 0.5)) * 14)) * Math.max(0, Math.min(1, 0.45 + fbm((x * sc) / 7, (y * sc) / 11, 3) * 2.2)) * (0.6 + 0.4 * hash2(x, y >> 2)); d[k] += (92 + n - d[k]) * tuft; d[k + 1] += (100 + n - d[k + 1]) * tuft; d[k + 2] += (46 + n * 0.5 - d[k + 2]) * tuft; d[k + 3] = 255 * e; } g.putImageData(im, 0, 0); },
     (g, s) => asphalt(g, s, 78, 6),
     (g, s) => { asphalt(g, s, 62, 7); tracks(g, s, [0.2, 0.33, 0.67, 0.8]); tracks(g, s, [0.2, 0.33, 0.67, 0.8]); line(g, s, 0.5, 0.012, Y); line(g, s, 0.03, 0.01, W); line(g, s, 0.97, 0.01, W); },
   ], aniso);
@@ -71,11 +71,13 @@ export function noiseTexture(size = 256) {
 
 /** Leaf atlas: left half solid canopy, right half a leaf cluster with transparent gaps. */
 export function leafTexture() {
-  const [c, g] = canvas(512, 256), r = rng(21); g.fillStyle = '#7f7f7f'; g.fillRect(0, 0, 256, 256);
-  const leaf = (x: number, y: number, q: number, a: number, v: number) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(0, 0, q, q * 0.45, 0, 0, 7); g.fill(); g.restore(); };
-  g.save(); g.beginPath(); g.rect(0, 0, 254, 256); g.clip(); for (let i = 0; i < 1500; i++) leaf(r() * 256, r() * 256, 5 + r() * 8, r() * 6.3, 70 + r() * 175); g.restore();
-  for (let i = 0; i < 260; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 104; leaf(384 + Math.cos(a) * d, 128 + Math.sin(a) * d, 8 + r() * 10, r() * 6.3, 100 + r() * 155); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; return t;
+  const [c, g] = canvas(1024, 512), r = rng(21); g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, 512, 512);
+  const leaf = (x: number, y: number, q: number, a: number, v: number) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(-q, 0); g.quadraticCurveTo(0, -q * 0.62, q, 0); g.quadraticCurveTo(0, q * 0.62, -q, 0); g.fill(); g.restore(); };
+  // canopy: leaves gathered into tufts, lit from above, with dark gaps between the tufts
+  g.save(); g.beginPath(); g.rect(0, 0, 508, 512); g.clip(); for (let i = 0; i < 1500; i++) leaf(r() * 512, r() * 512, 5 + r() * 5, r() * 6.3, 45 + r() * 50); for (let k = 0; k < 120; k++) { const x = r() * 512, y = r() * 512, R = 22 + r() * 24; for (let i = 0; i < 34; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * R, dy = Math.sin(a) * d; leaf(x + Math.cos(a) * d, y + dy, 5 + r() * 6, a + r() - 0.5, 118 - (dy / R) * 62 + r() * 62); } } g.restore();
+  // spray: twigs with leaves on both sides, so silhouettes read as foliage
+  for (let k = 0; k < 15; k++) { const a = (k / 15) * 6.283 + r() * 0.4, L = 130 + r() * 90; for (let i = 0; i < 26; i++) { const t = 0.08 + (i / 26) * 0.92, bend = Math.sin(t * 2 + k) * 14, x = 768 + Math.cos(a) * L * t - Math.sin(a) * bend, y = 256 + Math.sin(a) * L * t + Math.cos(a) * bend, w = (i % 2 ? 1 : -1) * (0.7 + r() * 0.4), q = 15 - t * 5 + r() * 4; leaf(x + Math.cos(a + w) * q, y + Math.sin(a + w) * q, q, a + w, 105 + r() * 110 - Math.sin(a) * 25); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 export function grassTexture() {
   const [c, g] = canvas(128, 128), r = rng(5); for (let i = 0; i < 46; i++) { const x = 10 + r() * 108, l = 45 + r() * 75, b = (r() - 0.5) * 46, v = 120 + r() * 120; g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 2 + r() * 2.4; g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x, 128 - l * 0.6, x + b, 128 - l); g.stroke(); }

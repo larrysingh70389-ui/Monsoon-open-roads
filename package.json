@@ -1,6 +1,6 @@
 {
   "name": "monsoon-open-roads",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Browser-based open-world racing across a fictional Indian region.",
@@ -12,7 +12,8 @@
     "build:single": "node scripts/build.mjs --single",
     "test:browser": "node tests/browser.mjs",
     "test:compat": "node tests/compat.mjs",
-    "test:perf": "node tests/perf.mjs"
+    "test:perf": "node tests/perf.mjs",
+    "test:audio": "node tests/audio.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

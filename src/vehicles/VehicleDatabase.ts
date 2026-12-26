@@ -1,3 +1,5 @@
+import type { EngineVoice } from '../audio/EngineSynth';
+
 export type Drive = 'FWD' | 'RWD' | 'AWD';
 export type CarClass = 'D' | 'C' | 'B' | 'A' | 'S' | 'X';
 export interface BodyShape {
@@ -13,12 +15,30 @@ export interface VehicleConfig {
   id: string; brand: string; name: string; cat: string; cls: CarClass; price: number; about: string; color: number;
   mass: number; kw: number; nm: number; redline: number; peak: number; gears: number; vmax: number; drive: Drive; split: number;
   L: number; W: number; wb: number; track: number; wheelR: number; wheelW: number; cg: number; front: number;
-  hz: number; damp: number; travel: number; clear: number; grip: number; gripR: number; dirt: number; brake: number; lock: number; steer: number; cda: number; down: number; lsd: number; cyl: number; sound: number;
+  hz: number; damp: number; travel: number; clear: number; grip: number; gripR: number; dirt: number; brake: number; lock: number; steer: number; cda: number; down: number; lsd: number; cyl: number; sound: number; voice: EngineVoice;
   body: BodyShape;
 }
+/** How each engine is built, for the synthesiser. Data only, like everything else in this file. */
+const VOICES: Record<string, EngineVoice> = {
+  sprint: { layout: 'i4', tone: [145, 420, 1150], mix: [0.9, 0.8, 0.45], pipe: 1.5, echo: 0.35, hard: 0.42, breath: 0.25, lump: 0.1, intake: 0.75, intakeHz: 310, turbo: 0, flutter: 0, blower: 0, pops: 0, whine: 0.15, electric: 0 },
+  kaze: { layout: 'i4', tone: [100, 300, 780], mix: [1, 0.95, 0.5], pipe: 2.3, echo: 0.5, hard: 0.6, breath: 0.35, lump: 0.15, intake: 0.4, intakeHz: 260, turbo: 0.8, flutter: 0.75, blower: 0, pops: 0.55, whine: 0.15, electric: 0 },
+  trekker: { layout: 'i4', tone: [82, 205, 620], mix: [1.2, 0.7, 0.25], pipe: 3.0, echo: 0.3, hard: 0.35, breath: 0.4, lump: 0.35, intake: 0.3, intakeHz: 170, turbo: 0.55, flutter: 0, blower: 0, pops: 0, whine: 0.35, electric: 0, diesel: 0.6 },
+  rallyx: { layout: 'b4', tone: [98, 265, 810], mix: [1.2, 0.9, 0.55], pipe: 1.9, echo: 0.55, hard: 0.7, breath: 0.45, lump: 0.35, intake: 0.35, intakeHz: 235, turbo: 0.9, flutter: 0.35, blower: 0, pops: 0.95, whine: 0.6, electric: 0 },
+  g440: { layout: 'v8cross', tone: [68, 162, 520], mix: [1.5, 0.9, 0.32], pipe: 3.1, echo: 0.55, hard: 0.5, breath: 0.3, lump: 0.75, intake: 0.7, intakeHz: 150, turbo: 0, flutter: 0, blower: 0, pops: 0.3, whine: 0.1, electric: 0 },
+  vajras: { layout: 'b6', tone: [130, 470, 1380], mix: [0.85, 1, 0.7], pipe: 1.3, echo: 0.42, hard: 0.66, breath: 0.3, lump: 0.12, intake: 0.85, intakeHz: 390, turbo: 0, flutter: 0, blower: 0, pops: 0.3, whine: 0.2, electric: 0 },
+  nomad: { layout: 'v6', tone: [92, 240, 640], mix: [1.1, 0.7, 0.25], pipe: 3.4, echo: 0.35, hard: 0.3, breath: 0.18, lump: 0.08, intake: 0.25, intakeHz: 190, turbo: 0.5, flutter: 0, blower: 0, pops: 0.1, whine: 0.08, electric: 0 },
+  raiden: { layout: 'i6', tone: [124, 400, 1020], mix: [0.8, 1.2, 0.55], pipe: 2.6, echo: 0.5, hard: 0.62, breath: 0.28, lump: 0.08, intake: 0.4, intakeHz: 285, turbo: 0.9, flutter: 0.25, blower: 0, pops: 0.6, whine: 0.35, electric: 0 },
+  driftspec: { layout: 'i4', tone: [104, 300, 1240], mix: [1, 0.8, 0.85], pipe: 1.1, echo: 0.68, hard: 0.84, breath: 0.42, lump: 0.3, intake: 0.45, intakeHz: 340, turbo: 1, flutter: 1, blower: 0, pops: 1, whine: 0.45, electric: 0 },
+  blackbuck: { layout: 'v8cross', tone: [78, 215, 760], mix: [1.3, 1, 0.6], pipe: 2.2, echo: 0.5, hard: 0.72, breath: 0.25, lump: 0.4, intake: 0.35, intakeHz: 205, turbo: 0, flutter: 0, blower: 1, pops: 0.7, whine: 0.1, electric: 0 },
+  rhino: { layout: 'v8cross', tone: [88, 190, 980], mix: [1.3, 0.8, 0.75], pipe: 1.0, echo: 0.7, hard: 0.85, breath: 0.5, lump: 0.55, intake: 0.6, intakeHz: 240, turbo: 0, flutter: 0, blower: 0, pops: 0.8, whine: 0.7, electric: 0 },
+  talwar: { layout: 'v8cross', tone: [108, 310, 1080], mix: [1, 1, 0.75], pipe: 1.5, echo: 0.45, hard: 0.75, breath: 0.3, lump: 0.22, intake: 0.45, intakeHz: 300, turbo: 0.75, flutter: 0, blower: 0, pops: 0.75, whine: 0.3, electric: 0 },
+  rudra: { layout: 'v10', tone: [160, 560, 1720], mix: [0.7, 1, 1.05], pipe: 1.2, echo: 0.5, hard: 0.84, breath: 0.35, lump: 0.06, intake: 1, intakeHz: 480, turbo: 0, flutter: 0, blower: 0, pops: 0.45, whine: 0.35, electric: 0 },
+  megha: { layout: 'v8flat', tone: [150, 700, 1900], mix: [0.5, 1.6, 0.4], pipe: 0.8, echo: 0.6, hard: 0.6, breath: 0.32, lump: 0.05, intake: 0.55, intakeHz: 420, turbo: 0.5, flutter: 0, blower: 0, pops: 0.55, whine: 0.6, electric: 1 },
+  indra: { layout: 'v12', tone: [90, 360, 1500], mix: [0.9, 0.7, 1.2], pipe: 2.4, echo: 0.3, hard: 0.85, breath: 0.16, lump: 0.02, intake: 0.7, intakeHz: 360, turbo: 0.75, flutter: 0, blower: 0, pops: 0.45, whine: 0.3, electric: 0 },
+};
 const base = { gears: 6, split: 0.4, peak: 0.6, damp: 0.42, travel: 0.2, gripR: 1.03, dirt: 1, lsd: 0.5, lock: 36, steer: 1, cyl: 4, sound: 1 };
 const V = (o: Partial<VehicleConfig> & Pick<VehicleConfig, 'id' | 'brand' | 'name' | 'cat' | 'cls' | 'price' | 'about' | 'color' | 'mass' | 'kw' | 'nm' | 'redline' | 'vmax' | 'drive' | 'L' | 'W' | 'wb' | 'body'>): VehicleConfig => ({
-  ...base, track: o.W - 0.3, wheelR: 0.33, wheelW: 0.24, cg: 0.48, front: 0.55, hz: 1.9, clear: 0.15, grip: 1.05, brake: 1.05, cda: 0.62, down: 0.25, ...o } as VehicleConfig);
+  ...base, track: o.W - 0.3, wheelR: 0.33, wheelW: 0.24, cg: 0.48, front: 0.55, hz: 1.9, clear: 0.15, grip: 1.05, brake: 1.05, cda: 0.62, down: 0.25, voice: VOICES[o.id], ...o } as VehicleConfig);
 
 /** Every car is data. Nothing in the simulation or the model builder refers to a car by name. */
 export const VEHICLES: VehicleConfig[] = [
