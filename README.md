@@ -65,4 +65,4 @@ npm run test:perf     # draw calls, triangles, script time, memory
 
 ## Licences
 
-Three.js is MIT (`vendor/three/LICENSE`). Teko and Hind are by Indian Type Foundry under the SIL Open Font License. Car brands, places and artwork are original and fictional.
+Three.js is MIT (`vendor/three/LICENSE`). Teko and Hind are by Indian Type Foundry under the SIL Open Font License (`public/fonts/OFL.txt`). Car brands, places and artwork are original and fictional.
