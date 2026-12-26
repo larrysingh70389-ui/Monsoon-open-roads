@@ -7,6 +7,10 @@ export interface Settings {
   difficulty: number; traffic: number; mph: boolean; daySpeed: number; weather: string;
 }
 export const QUALITY = ['Very low', 'Low', 'Medium', 'High', 'Ultra'];
+/** Quality choices below zero: -1 is automatic, -2 is the Performance preset (lowest detail plus fewer cars, particles and pixels). */
+export const PERFORMANCE = -2;
+/** The detail level a choice fixes, or -1 when it is automatic. */
+export const fixedLevel = (q: number) => (q === PERFORMANCE ? 0 : q);
 export const DEFAULTS: Settings = {
   quality: -1, adaptive: true, fps: 60, saver: false, tuned: -1, tunedCap: 60, bloom: false, ao: false, shake: true, fov: 0, diag: false,
   steer: 'buttons', sens: 1, size: 1, opacity: 0.75, lefty: false, haptics: true, autoGas: false, layout: {}, tiltZero: 0,
@@ -18,7 +22,7 @@ export const DEFAULTS: Settings = {
 export function sanitizeSettings(raw: any): Settings {
   const o: any = { ...DEFAULTS, layout: {} }; if (raw && typeof raw === 'object') for (const k of Object.keys(DEFAULTS)) if (typeof raw[k] === typeof (DEFAULTS as any)[k] && raw[k] !== null) o[k] = raw[k];
   const num = (k: string, a: number, b: number) => { o[k] = Number.isFinite(o[k]) ? Math.min(b, Math.max(a, o[k])) : (DEFAULTS as any)[k]; };
-  num('quality', -1, 4); num('tuned', -1, 4); num('tunedCap', 30, 60); o.quality = Math.round(o.quality); o.tuned = Math.round(o.tuned); num('sens', 0.4, 2); num('size', 0.7, 1.5); num('opacity', 0.25, 1); num('fps', 30, 120); for (const k of ['master', 'engine', 'fx', 'amb', 'music', 'tc', 'esc', 'steerHelp']) num(k, 0, 1); num('difficulty', 0, 3); num('traffic', 0, 2); num('daySpeed', 0, 8); num('fov', -10, 15); if (!['buttons', 'wheel', 'tilt'].includes(o.steer)) o.steer = 'buttons'; return o;
+  num('quality', -2, 4); num('tuned', -1, 4); num('tunedCap', 30, 60); o.quality = Math.round(o.quality); o.tuned = Math.round(o.tuned); num('sens', 0.4, 2); num('size', 0.7, 1.5); num('opacity', 0.25, 1); num('fps', 30, 120); for (const k of ['master', 'engine', 'fx', 'amb', 'music', 'tc', 'esc', 'steerHelp']) num(k, 0, 1); num('difficulty', 0, 3); num('traffic', 0, 2); num('daySpeed', 0, 8); num('fov', -10, 15); if (!['buttons', 'wheel', 'tilt'].includes(o.steer)) o.steer = 'buttons'; return o;
 }
 /** First-run guess from what the browser reveals about the device. */
 export function guessQuality(renderer: string, mobile: boolean): number {

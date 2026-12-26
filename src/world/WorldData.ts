@@ -76,12 +76,15 @@ export class WorldData {
     let hole = false; this.net.forEachNear(x, z, true, q => { if (!hole && (q.e.flag[q.i] === TUNNEL || q.e.flag[q.i + 1] === TUNNEL) && Math.abs(q.d) < q.e.hw + 5 && h < q.y + 13 && h > q.y - 6) hole = true; }); return hole;
   }
 
-  treesIn(cx: number, cz: number): Tree[] {
-    const k = key(cx, cz); let out = this.trees.get(k); if (out) return out; out = [];
+  treesIn(cx: number, cz: number): Tree[] { const t = this.trees.get(key(cx, cz)); if (t) return t; for (const _ of this.treeSlices(cx, cz)); return this.trees.get(key(cx, cz))!; }
+  /** Plants a chunk a few trees at a time. If something needs them sooner, treesIn() finishes first and this stops. */
+  *treeSlices(cx: number, cz: number): Generator<void, void> {
+    const k = key(cx, cz); if (this.trees.has(k)) return; const out: Tree[] = [];
     const X = cx * CHUNK, Z = cz * CHUNK, r = rng(k * 7919 + 13), mid = regionAt(X + 128, Z + 128);
     const want: Record<RegionId, number> = { ghats: 230, plains: 60, coast: 85, city: 40, industrial: 26 };
     const n = want[mid];
     for (let i = 0; i < n; i++) {
+      if (i % 24 === 23) { yield; if (this.trees.has(k)) return; }
       const x = X + r() * CHUNK, z = Z + r() * CHUNK, a = r() * 6.28, q = r(), p = r(), reg = regionAt(x, z);
       const clump = noise(x / 70, z / 70); if (reg === 'plains' && clump < 0.05 && p < 0.8) continue; if (reg === 'ghats' && clump < -0.45) continue;
       const y = this.terrainAt(x, z, this.tn); if (y < 2.2 || this.tn.y < 0.74 || Math.abs(x) > HALF || Math.abs(z) > HALF) continue;
@@ -103,7 +106,7 @@ export class WorldData {
       if (x < X || x >= X + CHUNK || z < Z || z >= Z + CHUNK) continue; const y = this.terrainAt(x, z, this.tn); if (y < 2.2 || this.tn.y < 0.8 || this.net.nearestDistance(x, z) < 4 || this.scenery.blocked(x, z, 3)) continue;
       out.push({ k: x < -1900 ? 1 : 0, x, y: y - 0.15, z, s: 0.95 + hash2(i * 3, e.i) * 0.5, a: i, t: 0.95 });
     }
-    this.trees.set(k, out); return out;
+    this.trees.set(k, out);
   }
 
   collidersIn(cx: number, cz: number): Collider[] {

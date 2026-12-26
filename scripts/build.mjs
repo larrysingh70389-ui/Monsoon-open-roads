@@ -15,7 +15,7 @@ cpSync('public', 'dist', { recursive: true });
 cpSync('index.html', 'dist/index.html');
 const opts = {
   entryPoints: ['src/main.ts'], bundle: true, format: 'esm', target: 'es2021', outfile: 'dist/game.js',
-  minify: !serve, sourcemap: serve, legalComments: 'none',
+  minify: !serve && !process.argv.includes('--readable'), sourcemap: serve, legalComments: 'none',
   tsconfigRaw: '{"compilerOptions":{"target":"ES2021"}}',
   define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   plugins: [{ name: 'three', setup(b) {

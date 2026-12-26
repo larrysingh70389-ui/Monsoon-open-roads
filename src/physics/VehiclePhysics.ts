@@ -2,7 +2,7 @@ import { clamp, lerp } from '../core/math';
 import type { VehicleConfig } from '../vehicles/VehicleDatabase';
 import { SURFACE, WorldData, newGround } from '../world/WorldData';
 import { Drivetrain } from './Drivetrain';
-import { PEAK_ALPHA, PEAK_KAPPA, loadFactor, slipCurve, surfaceGrip } from './TireModel';
+import { CURVE_SLOPE, PEAK_ALPHA, PEAK_KAPPA, loadFactor, slipCurve, surfaceGrip } from './TireModel';
 
 export interface Controls { throttle: number; brake: number; steer: number; hand: number }
 export interface Assists { abs: boolean; tc: number; esc: number; steer: number; manual: boolean }
@@ -89,8 +89,8 @@ export class VehiclePhysics {
       const alpha = Math.atan(vlat / ref); let kap = (W.w * c.wheelR - vlon) / ref; W.alpha = alpha;
       if (as.abs && inp.hand < 0.1 && bt > 0 && av > 3) bt *= 1 - clamp((-kap * Math.sign(vlon) - PEAK_KAPPA * 0.85) / 0.05, 0, 0.93);
       // implicit wheel-speed update: stable for any stiffness and step size
-      const Iw = 1.25 + (i < 2 ? F : 1 - F) * 0.9, sA = alpha / PEAK_ALPHA, stiff = (D * 1.5 * Math.sqrt(3)) / PEAK_KAPPA / ref; const lon = (k: number) => { const sk = k / PEAK_KAPPA, s = Math.hypot(sk, sA); return s < 1e-4 ? 0 : (D * slipCurve(s) * sk) / s; };
-      const den = Iw + dt * c.wheelR * c.wheelR * stiff; let nw = W.w + (dt * (wt + lsd - lon(kap) * c.wheelR)) / den; const bd = (dt * bt) / den; const still = 0; nw = Math.abs(nw - still) <= bd ? still : nw - Math.sign(nw) * bd; W.w = clamp(nw, -400, 400); W.spin += W.w * dt;
+      const Iw = 1.25 + (i < 2 ? F : 1 - F) * 0.9, sA = alpha / PEAK_ALPHA, stiff = (D * CURVE_SLOPE) / PEAK_KAPPA / ref, sk0 = kap / PEAK_KAPPA, s0 = Math.sqrt(sk0 * sk0 + sA * sA), lon = s0 < 1e-4 ? 0 : (D * slipCurve(s0) * sk0) / s0;
+      const den = Iw + dt * c.wheelR * c.wheelR * stiff; let nw = W.w + (dt * (wt + lsd - lon * c.wheelR)) / den; const bd = (dt * bt) / den; const still = 0; nw = Math.abs(nw - still) <= bd ? still : nw - Math.sign(nw) * bd; W.w = clamp(nw, -400, 400); W.spin += W.w * dt;
       kap = clamp((W.w * c.wheelR - vlon) / ref, -4, 4); W.kappa = kap; const sk = kap / PEAK_KAPPA, s = Math.hypot(sk, sA); W.slip = s;
       const k2 = s < 1e-4 ? 0 : (D * slipCurve(s)) / s; let fl = k2 * sk, fs = -k2 * sA; const msh = m * 0.25, ls = (Math.abs(vlat) * msh) / dt * 0.5; fs = clamp(fs, -ls, ls); if (Math.abs(vlon) < 1.2) { const q = (Math.abs(vlon) * msh) / dt * 0.6 + Math.abs(wt) / c.wheelR + (bt > 0 ? 0 : 40); fl = clamp(fl, -q, q); }
       fl -= Math.sign(vlon) * Math.min(N * S.drag * (g.surf ? 1 / c.dirt : 1), (Math.abs(vlon) * msh) / dt * 0.3);
