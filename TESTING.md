@@ -2,6 +2,26 @@
 
 Run on a cloud Linux machine, Chrome headless with software rendering, from a fresh clone. **No physical phone and no real graphics chip was used.** Frame rate, heat and battery on a phone are unmeasured.
 
+## How to read this report
+
+| Label | Meaning | What it covers |
+|---|---|---|
+| **Verified** | The real code ran and the result was checked | Type check, production build, single-file build, unit tests of physics, saves, economy, races and streaming, page loading over https and under a sub-path, error screens, save and reload in Chrome's IndexedDB, draw calls, triangles, memory |
+| **Simulated** | The real code ran against a stand-in for hardware or a person | Phone screen and touch (desktop Chrome in phone mode), tilt (made-up sensor values), automatic quality at 30 and 60 fps (a formula standing in for a phone), slow processor (Chrome slowed 4 times), races (driven by a script, in accelerated time), lost graphics (triggered on purpose) |
+| **Not tested** | No evidence either way | Any physical phone; real frame rate, heat and battery; real touch and tilt feel; sound on a phone speaker; vibration; Bluetooth gamepads; downloading packages with `npm ci`; the GitHub workflow; a public GitHub Pages address |
+
+By suite:
+
+| Suite | Label |
+|---|---|
+| Unit 1-45, 51-55 | Verified |
+| Unit 46-50, automatic quality | Simulated phones |
+| Acceptance 1-18 | Verified in Chrome, with simulated touch and a scripted driver |
+| Compatibility 1-8, 11, 12, 18 | Verified in Chrome |
+| Compatibility 9, 10 | Simulated tilt sensor |
+| Compatibility 13-17 | Simulated phone: touch, screen shapes, Back, automatic quality |
+| Workload | Counts verified, script times simulated |
+
 ## Not verified
 
 - `npm ci` downloading from the registry: this machine cannot reach it. The lockfile holds the registry's own integrity hashes, npm accepts it against package.json (dry run, 51 packages), and the same versions were used for every result here.

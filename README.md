@@ -19,6 +19,8 @@ Settings > Controls moves and resizes every button. Settings > Graphics has five
 
 ## Publish it from an Android phone
 
+**Step-by-step guide: [README-ANDROID.md](README-ANDROID.md).** Short version below.
+
 ### Quick way: one file, no build
 
 1. In Chrome sign in to github.com, tap **+ > New repository**. Name it `monsoon-open-roads`, choose **Public**, tick **Add a README**, create it.
