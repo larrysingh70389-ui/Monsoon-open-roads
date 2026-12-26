@@ -36,6 +36,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build && npm run test:browser
       - run: npm run test:compat
+      - run: npm run test:presets
+      - run: npm run test:audio
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screenshots, path: shots, if-no-files-found: ignore }
