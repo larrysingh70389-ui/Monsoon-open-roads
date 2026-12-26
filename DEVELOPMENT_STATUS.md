@@ -12,8 +12,8 @@
 | 5 World systems | 7 weather types, wet grip and wet roads, continuous day and night, water, synthesised ambience |
 | 6 Garage | Buying, selling, 8 upgrades x 3 stages, tuning, paint, wheels, spoilers, kits, decals; versioned saves with backup |
 | 7 Expansion | All five regions, all fifteen cars |
-| 8 Polish | First pass |
-| 9 Deployment | Workflow written, not yet run on GitHub |
+| 8 Polish | Automatic quality, battery saver, failure screens |
+| 9 Deployment | Workflow and single-file build written; no public address yet |
 
 ## Different from the brief, and why
 
@@ -21,14 +21,13 @@
 - **esbuild instead of Vite**, for the same reason. Same job: bundle, minify, dev server.
 - **Three.js is vendored** in `vendor/three` (r188 from its GitHub repository) and typed loosely.
 - **World is 7.2 km across, not 12 to 20.** The generator scales; the road graph is what needs authoring.
-- No `package-lock.json` yet: it needs one `npm install` with network access.
 
 ## Not done
 
 - Ambient occlusion, screen-space reflections, motion blur, occlusion culling, GPU texture compression (textures are generated, not downloaded).
 - Pedestrians, drivable car parks, damage model.
 - Turning between menu items with a gamepad moves focus only; pressing A relies on the browser.
-- Tilt steering needs a page that allows motion sensors: it works on GitHub Pages, not inside a Claude artifact.
+- Tilt steering needs a page that allows motion sensors: it is tested over https with emulated sensors, and does not work inside a Claude artifact.
 
 ## Not tested
 

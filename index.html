@@ -24,6 +24,7 @@
   window.addEventListener('unhandledrejection', function (e) { if (!window.__started) window.fatal('The game could not start', String((e.reason && e.reason.message) || e.reason)); });
 </script>
 <script type="module" src="game.js" onerror="fatal('The game could not load','game.js did not download. Check your connection and reload.')"></script>
+<script nomodule>fatal('This browser is too old', 'Monsoon: Open Roads needs a current version of Chrome. Update it in the Play Store and reload.')</script>
 <noscript>Monsoon: Open Roads needs JavaScript.</noscript>
 </body>
 </html>

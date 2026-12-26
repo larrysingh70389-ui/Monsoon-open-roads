@@ -35,6 +35,12 @@ export class WorldData {
     if (!t) { t = new Float32Array(GRID * GRID); for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) t[j * GRID + i] = this.net.terrainHeight(cx * CHUNK + i * CELL, cz * CHUNK + j * CELL); this.tiles.set(k, t); }
     return t;
   }
+  hasTile(cx: number, cz: number) { return this.tiles.has(key(cx, cz)); }
+  get cached() { return this.tiles.size + this.trees.size + this.solids.size; }
+  /** Forgets ground, tree and collider data far from the player. All of it can be worked out again, identically. */
+  prune(cx: number, cz: number, r: number) { if (this.cached < 700) return; for (const m of [this.tiles, this.trees, this.solids] as Map<number, unknown>[]) for (const k of m.keys()) { const x = Math.floor(k / 256) - 64, z = (k % 256) - 64; if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > r) m.delete(k); } }
+  /** Same result as tile(), a few rows at a time. If something needs the tile sooner, tile() wins and this stops. */
+  *tileSlices(cx: number, cz: number): Generator<void, void> { const k = key(cx, cz), t = new Float32Array(GRID * GRID); for (let j = 0; j < GRID; j++) { if (this.tiles.has(k)) return; for (let i = 0; i < GRID; i++) t[j * GRID + i] = this.net.terrainHeight(cx * CHUNK + i * CELL, cz * CHUNK + j * CELL); if (j % 4 === 3) yield; } this.tiles.set(k, t); }
   private tn = { x: 0, y: 1, z: 0 };
   terrainAt(x: number, z: number, n?: { x: number; y: number; z: number }) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), t = this.tile(cx, cz), gx = (x - cx * CHUNK) / CELL, gz = (z - cz * CHUNK) / CELL;

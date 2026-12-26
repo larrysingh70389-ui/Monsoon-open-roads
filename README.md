@@ -17,22 +17,39 @@ Open the site in Chrome, tap **Start driving**, hold the phone sideways. If auto
 
 Settings > Controls moves and resizes every button. Settings > Graphics has five quality levels and a performance readout.
 
-## Put it on GitHub Pages from a phone
+## Publish it from an Android phone
 
-1. Create an empty public repository on github.com.
-2. In Claude, connect GitHub, then ask Claude to push this project to that repository.
-3. On GitHub open Settings > Pages and set Source to **GitHub Actions**.
-4. The workflow tests, builds and deploys on every push to `main`. The address appears in the Actions run.
+### Quick way: one file, no build
+
+1. In Chrome sign in to github.com, tap **+ > New repository**. Name it `monsoon-open-roads`, choose **Public**, tick **Add a README**, create it.
+2. In the repository tap **Add file > Upload files** and choose the `index.html` made by `npm run build:single`. If the button is hidden, use Chrome menu > Desktop site. Tap **Commit changes**.
+3. **Settings > Pages**. Source: **Deploy from a branch**. Branch: **main**, folder **/ (root)**. Save.
+4. After a minute or two the same page shows the address: `https://YOUR-NAME.github.io/monsoon-open-roads/`.
+
+To update, upload a new `index.html` over the old one.
+
+### Full way: the source, tested and deployed on every push
+
+1. Create an **empty** public repository.
+2. Connect GitHub to Claude and ask Claude to push this project to it.
+3. **Settings > Pages**, Source: **GitHub Actions**.
+4. Open the **Actions** tab. When "Test, build and deploy" is green, the deploy step shows the address.
+
+All asset paths are relative, so any repository name works.
 
 ## Develop
 
 ```
-npm install
-npm run dev          # http://localhost:5173
-npm run build        # writes dist/
+npm ci
+npm run dev           # http://localhost:5173
+npm run build         # dist/
+npm run build:single  # dist-single/index.html, everything in one file
 npm run typecheck
-npm test             # physics, AI, economy, saves, world
-npm run test:browser # 18-step phone acceptance test (needs Playwright and a build)
+npm test              # 55 tests without a browser
+npx playwright install chromium   # once, for the next three
+npm run test:browser  # 18-step acceptance run on an emulated phone
+npm run test:compat   # https, sub-path, tilt, touch, failure screens
+npm run test:perf     # draw calls, triangles, script time, memory
 ```
 
 ## Where things are
@@ -41,6 +58,7 @@ npm run test:browser # 18-step phone acceptance test (needs Playwright and a bui
 - `src/world/RoadGenerator.ts`: the road graph. Terrain, bridges, tunnels, traffic, routes and the map all follow from it.
 - `src/racing/EventDatabase.ts`: events, championships, speed traps, landmarks.
 - `src/physics/`: suspension, tyres, drivetrain. Fixed 120 Hz step for the player, 60 Hz for rivals.
+- `src/core/QualityGovernor.ts`: automatic graphics quality.
 - `src/core/Game.ts`: ties the systems together.
 
 ## Licences

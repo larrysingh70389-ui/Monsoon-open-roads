@@ -5,17 +5,20 @@ import { Geo } from './Geo';
 import { BRIDGE, ROAD, RoadType, TUNNEL } from './RoadGenerator';
 import { HALF, LAKE, cityMask, ghatX, industrialMask } from './TerrainGenerator';
 import { grassGeometry, treeGeometry } from './Trees';
-import { CELL, CHUNK, GRID, WorldData } from './WorldData';
+import { CELL, CHUNK, GRID, Tree, WorldData } from './WorldData';
 
 const LAYER: Record<RoadType, number> = { hwy: 0, exp: 1, ghat: 2, city: 3, ind: 3, dirt: 4, strip: 6 };
 const N = CHUNK / CELL;
-interface Chunk { cx: number; cz: number; lod: number; g: any; geos: any[] }
+interface TreeSet { im: any; mats: Float32Array; near: Uint8Array; list: Tree[] }
+interface Chunk { cx: number; cz: number; lod: number; gen: number; m: Materials; g: any; geos: any[]; trees: TreeSet[] }
+type Job = { cx: number; cz: number; lod: number; d: number };
+const ZERO = new Float32Array(16);
 
 export class ChunkManager {
-  group = new THREE.Group(); chunks = new Map<number, Chunk>(); radius = 5; treeRing = 3; nearRing = 1; grassOn = true; shadows = true; treeDensity = 1;
+  group = new THREE.Group(); chunks = new Map<number, Chunk>(); radius = 5; treeRing = 3; nearDist = 90; grassOn = true; shadows = true; treeDensity = 1;
   private segs = new Map<number, [number, number][]>(); private nodesIn = new Map<number, string[]>();
-  private idx: any[] = []; private treeGeo: any[][] = []; private grass = grassGeometry(); private far: any; private ccx = 1e9; private ccz = 1e9; private queue: { cx: number; cz: number; lod: number; d: number }[] = [];
-  buildMs = 0;
+  private idx: any[] = []; private treeGeo: any[][] = []; private grass = grassGeometry(); private far: any; private ccx = 1e9; private ccz = 1e9; private queue: Job[] = []; private job: { q: Job; run: Generator<void, Chunk> } | null = null; private gen = 0; private old: Materials[] = []; private pools: { im: any; n: number }[] = []; private treeT = 0; private static CAP = 420;
+  buildMs = 0; worst = 0;
 
   constructor(private w: WorldData, private m: Materials) {
     const K = (x: number, z: number) => (Math.floor(x / CHUNK) + 64) * 256 + Math.floor(z / CHUNK) + 64;
@@ -23,6 +26,7 @@ export class ChunkManager {
     for (const n of Object.values(w.net.nodes)) { const k = K(n.x, n.z); let l = this.nodesIn.get(k); if (!l) this.nodesIn.set(k, l = []); l.push(n.id); }
     for (let lod = 0; lod < 3; lod++) this.idx.push(this.makeIndex(N >> lod, null));
     for (let k = 0; k < 5; k++) this.treeGeo.push([treeGeometry(k, true), treeGeometry(k, false)]);
+    for (let k = 0; k < 5; k++) { const im = new THREE.InstancedMesh(this.treeGeo[k][0], m.tree, ChunkManager.CAP); im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.setColorAt(0, new THREE.Color(1, 1, 1)); this.pools.push({ im, n: 0 }); this.group.add(im); }
     this.buildFar();
   }
 
@@ -38,14 +42,17 @@ export class ChunkManager {
     o[k] = 255 * smooth(1.35, 1.75, g) * (1 - c) * (1 - ind) * (1 - smooth(2900, 3150, Math.max(Math.abs(z), x))) * lake * smooth(5, 9, near);
     o[k + 1] = 255 * (park ? 0 : Math.max(smooth(0.8, 0.98, c), smooth(0.75, 0.98, ind) * 0.75)); o[k + 2] = 255 * (1 - smooth(1.5, 7, near)); o[k + 3] = 255 * clamp(Math.exp(-g * g * 0.8) * 1.15, 0, 1);
   }
-  private terrain(cx: number, cz: number, lod: number) {
+  private *terrain(cx: number, cz: number, lod: number): Generator<void, any> {
+    // each height tile is worked out in its own slice; the normals need the four neighbours too
+    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (!this.w.hasTile(cx + a, cz + b)) yield* this.w.tileSlices(cx + a, cz + b);
     const w = this.w, st = 1 << lod, n = N >> lod, s = n + 1, X = cx * CHUNK, Z = cz * CHUNK, t = w.tile(cx, cz), tot = s * s + 4 * s, p = new Float32Array(tot * 3), nr = new Int8Array(tot * 3), mx = new Uint8Array(tot * 4), step = CELL * st;
-    const H = (i: number, j: number) => (i >= 0 && j >= 0 && i < GRID && j < GRID ? t[j * GRID + i] : w.terrainAt(X + i * CELL, Z + j * CELL)); let tunnel = false;
+    const H = (i: number, j: number) => (i >= 0 && j >= 0 && i < GRID && j < GRID ? t[j * GRID + i] : w.terrainAt(X + (i < 0 || i >= GRID ? i * CELL : Math.min(i * CELL, CHUNK - 0.01)), Z + (j < 0 || j >= GRID ? j * CELL : Math.min(j * CELL, CHUNK - 0.01)))); let tunnel = false;
     for (const q of this.segs.get(this.key(cx, cz)) || []) if (w.net.edges[q[0]].flag[q[1]] === TUNNEL) tunnel = true;
-    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+    for (let j = 0; j < s; j++) { if (j && j % 3 === 0) yield; for (let i = 0; i < s; i++) {
       const a = i * st, b = j * st, k = j * s + i, x = X + a * CELL, z = Z + b * CELL, nx = H(a - 1, b) - H(a + 1, b), nz = H(a, b - 1) - H(a, b + 1), m = 127 / Math.hypot(nx, 2 * CELL, nz), near = w.net.nearestDistance(x, z);
       let h = t[b * GRID + a]; if (lod && near < step * 1.2) h -= 0.35 * lod + 0.1; p[k * 3] = x; p[k * 3 + 1] = h; p[k * 3 + 2] = z; nr[k * 3] = nx * m; nr[k * 3 + 1] = 2 * CELL * m; nr[k * 3 + 2] = nz * m; this.mix(x, z, h, near, mx, k * 4);
-    }
+    } }
+    yield;
     let q = s * s; for (const f of [(u: number) => u, (u: number) => n * s + u, (u: number) => u * s, (u: number) => u * s + n]) for (let u = 0; u < s; u++, q++) { const a = f(u); p[q * 3] = p[a * 3]; p[q * 3 + 1] = p[a * 3 + 1] - 6 * st; p[q * 3 + 2] = p[a * 3 + 2]; for (let c = 0; c < 3; c++) nr[q * 3 + c] = nr[a * 3 + c]; for (let c = 0; c < 4; c++) mx[q * 4 + c] = mx[a * 4 + c]; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3, true)); g.setAttribute('mixw', new THREE.BufferAttribute(mx, 4, true));
     g.setIndex(tunnel ? this.makeIndex(n, (i, j, u) => { const f = u ? 0.67 : 0.33, x = X + (i + f) * step, z = Z + (j + f) * step; return !w.tunnelHole(x, z, w.terrainAt(x, z)); }) : this.idx[lod]);
@@ -64,42 +71,65 @@ export class ChunkManager {
     if (!ix.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('rd', new THREE.Float32BufferAttribute(r, 3)); g.setIndex(ix); g.computeBoundingSphere(); return g;
   }
 
-  private build(cx: number, cz: number, lod: number) {
-    const w = this.w, g = new THREE.Group(), geos: any[] = [], M = Math.min(lod, 2), add = (geo: any, mat: any, cast: boolean, rec: boolean) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast && this.shadows; o.receiveShadow = rec && this.shadows; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); return o; };
-    add(this.terrain(cx, cz, M), this.m.terrain, false, lod < 2); const rd = this.roads(cx, cz, M); if (rd) add(rd, this.m.road, false, lod < 2);
-    const b = new Geo(); for (const it of w.scenery.items(cx, cz)) if (lod < 2 || (it.big && (lod < 3 || it.h > 9))) w.scenery.emit(b, it);
-    for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (lod < 2 || e.flag[i] === BRIDGE || (lod < 3 && e.flag[i] === TUNNEL)) w.scenery.roadworks(b, e, i, lod < 2); }
-    if (!b.empty) add(b.build(), this.m.building, lod < 2, lod < 1);
-    if (lod <= this.treeRing) {
-      const near = lod <= this.nearRing - 1 || lod === 0, list = w.treesIn(cx, cz), by: any[][] = [[], [], [], [], []]; list.forEach((t, i) => { if (lod >= 2 && (i % 2 || t.k === 3)) return; if (hash2(i, cx) > this.treeDensity) return; by[t.k].push(t); });
-      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-      by.forEach((l, k) => { if (!l.length) return; const im = new THREE.InstancedMesh(this.treeGeo[k][near ? 0 : 1], near ? this.m.tree : this.m.treeFar, l.length); l.forEach((t, i) => { const s = t.s * (lod >= 2 ? 1.3 : 1); mt.compose(ps.set(t.x, t.y, t.z), q.setFromAxisAngle(Y, t.a), sc.set(s, s, s)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(t.t * 1.02, t.t, t.t * 0.9)); }); im.castShadow = near && this.shadows; im.receiveShadow = false; im.matrixAutoUpdate = false; im.computeBoundingSphere(); im.userData.inst = true; g.add(im); });
-    }
-    if (lod === 0 && this.grassOn) {
-      const r = rng(cx * 91 + cz * 17), pts: number[][] = []; for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (e.flag[i] || e.type === 'city' || e.type === 'ind' || e.type === 'strip') continue; for (let k = 0; k < 11; k++) { const o = (e.hw + 1.6 + r() * r() * 24) * (r() < 0.5 ? -1 : 1), f = r(), x = e.x[i] + (e.x[i + 1] - e.x[i]) * f - e.tz[i] * o, z = e.z[i] + (e.z[i + 1] - e.z[i]) * f + e.tx[i] * o; if (cityMask(x, z) > 0.3 || w.net.nearestDistance(x, z) < 1.3) continue; const y = w.terrainAt(x, z); if (y > 3.4) pts.push([x, y, z, r() * 6, 0.6 + r() * 0.9, r()]); } }
-      if (pts.length) { const im = new THREE.InstancedMesh(this.grass, this.m.grass, pts.length), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); pts.forEach((t, i) => { mt.compose(new THREE.Vector3(t[0], t[1], t[2]), q.setFromAxisAngle(Y, t[3]), new THREE.Vector3(t[4], t[4], t[4])); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(0.3 + t[5] * 0.26, 0.56 + t[5] * 0.14, 0.12)); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); g.add(im); }
-    }
-    return { cx, cz, lod, g, geos } as Chunk;
+  /** Builds one chunk in small slices so no single frame pays for all of it. */
+  private *build(cx: number, cz: number, lod: number): Generator<void, Chunk> {
+    const w = this.w, m = this.m, g = new THREE.Group(), geos: any[] = [], trees: TreeSet[] = [], M = Math.min(lod, 2), add = (geo: any, mat: any, cast: boolean, rec: boolean) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast && this.shadows; o.receiveShadow = rec && this.shadows; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); return o; };
+    try {
+      add(yield* this.terrain(cx, cz, M), m.terrain, false, lod < 2); yield; const rd = this.roads(cx, cz, M); if (rd) add(rd, m.road, false, lod < 2); yield;
+      const b = new Geo(); let n = 0; for (const it of w.scenery.items(cx, cz)) if (lod < 2 || (it.big && (lod < 3 || it.h > 9))) { w.scenery.emit(b, it); if (++n % 8 === 0) yield; }
+      for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (lod < 2 || e.flag[i] === BRIDGE || (lod < 3 && e.flag[i] === TUNNEL)) w.scenery.roadworks(b, e, i, lod < 2); if (++n % 24 === 0) yield; }
+      yield; if (!b.empty) { add(b.build(), m.building, lod < 2, lod < 1); yield; }
+      if (lod <= this.treeRing) {
+        const by: Tree[][] = [[], [], [], [], []], all = w.treesIn(cx, cz); yield; all.forEach((t, i) => { if (lod >= 2 && (i % 2 || t.k === 3)) return; if (hash2(i, cx) > this.treeDensity) return; by[lod >= 2 && t.k !== 1 ? 0 : t.k].push(t); }); // far away only palms and broadleaf read as different
+        const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+        for (let k = 0; k < 5; k++) { const l = by[k]; if (!l.length) continue; const im = new THREE.InstancedMesh(this.treeGeo[k][1], m.treeFar, l.length); l.forEach((t, i) => { const s = t.s * (lod >= 2 ? 1.3 : 1); mt.compose(ps.set(t.x, t.y, t.z), q.setFromAxisAngle(Y, t.a), sc.set(s, s, s)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(t.t * 1.02, t.t, t.t * 0.9)); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); g.add(im); if (lod === 0) trees.push({ im, mats: im.instanceMatrix.array.slice(), near: new Uint8Array(l.length), list: l }); yield; }
+      }
+      if (lod === 0 && this.grassOn) {
+        const r = rng(cx * 91 + cz * 17), pts: number[][] = []; let c = 0; for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (e.flag[i] || e.type === 'city' || e.type === 'ind' || e.type === 'strip') continue; if (++c % 12 === 0) yield; for (let k = 0; k < 11; k++) { const o = (e.hw + 1.6 + r() * r() * 24) * (r() < 0.5 ? -1 : 1), f = r(), x = e.x[i] + (e.x[i + 1] - e.x[i]) * f - e.tz[i] * o, z = e.z[i] + (e.z[i + 1] - e.z[i]) * f + e.tx[i] * o; if (cityMask(x, z) > 0.3 || w.net.nearestDistance(x, z) < 1.3) continue; const y = w.terrainAt(x, z); if (y > 3.4) pts.push([x, y, z, r() * 6, 0.6 + r() * 0.9, r()]); } }
+        if (pts.length) { const im = new THREE.InstancedMesh(this.grass, m.grass, pts.length), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), P = new THREE.Vector3(), S = new THREE.Vector3(); pts.forEach((t, i) => { mt.compose(P.set(t[0], t[1], t[2]), q.setFromAxisAngle(Y, t[3]), S.set(t[4], t[4], t[4])); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(0.3 + t[5] * 0.26, 0.56 + t[5] * 0.14, 0.12)); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); g.add(im); }
+      }
+      return { cx, cz, lod, gen: this.gen, m, g, geos, trees };
+    } catch (e) { for (const q of geos) q.dispose(); throw e; }
+  }
+  /** Detailed trees live in one small pool per kind around the car; chunks hold the light versions and blank out the swapped ones. */
+  private swapTrees(x: number, z: number) {
+    const D = this.nearDist, d0 = D * D, d1 = (D + 9) ** 2, mt = new THREE.Matrix4(), col = new THREE.Color(); for (const p of this.pools) p.n = 0;
+    for (const c of this.chunks.values()) if (c.lod === 0) for (const t of c.trees) { const k = t.list[0].k, p = this.pools[k]; let dirty = false; for (let i = 0; i < t.list.length; i++) { const q = t.list[i], dx = q.x - x, dz = q.z - z, d = dx * dx + dz * dz, near = d < (t.near[i] ? d1 : d0) && p.n < ChunkManager.CAP; if (near) { mt.fromArray(t.mats, i * 16); p.im.setMatrixAt(p.n, mt); p.im.setColorAt(p.n, col.setRGB(q.t * 1.02, q.t, q.t * 0.9)); p.n++; } if (near !== !!t.near[i]) { t.near[i] = near ? 1 : 0; t.im.instanceMatrix.array.set(near ? ZERO : t.mats.subarray(i * 16, i * 16 + 16), i * 16); dirty = true; } } if (dirty) t.im.instanceMatrix.needsUpdate = true; }
+    for (const p of this.pools) { p.im.count = p.n; p.im.visible = p.n > 0; p.im.instanceMatrix.clearUpdateRanges(); p.im.instanceMatrix.addUpdateRange(0, p.n * 16); p.im.instanceMatrix.needsUpdate = true; p.im.instanceColor.needsUpdate = true; }
   }
   private key = (cx: number, cz: number) => (cx + 64) * 256 + cz + 64;
   private drop(c: Chunk) { this.group.remove(c.g); for (const g of c.geos) g.dispose(); c.g.traverse((o: any) => { if (o.isInstancedMesh) o.dispose(); }); }
-  reset() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.ccx = 1e9; }
+  reset() { this.abandon(); for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.ccx = 1e9; }
+  private abandon() { if (!this.job) return; this.job = null; }
+  /** New quality settings or materials. Existing chunks stay visible and are replaced one by one. */
+  configure(p: { radius: number; trees: number; density: number; grass: boolean; shadow: number; near: number }, m: Materials) {
+    this.radius = p.radius; this.treeRing = p.trees; this.treeDensity = p.density; this.grassOn = p.grass; this.shadows = p.shadow > 0; this.nearDist = p.near; if (m !== this.m) { this.old.push(this.m); this.m = m; this.far.material = m.far; } for (const q of this.pools) { q.im.material = m.tree; q.im.castShadow = this.shadows; } this.gen++; this.abandon(); this.ccx = 1e9;
+  }
+  /** Chunks still waiting, counting the one in progress. */
+  get pending() { return this.queue.length + (this.job ? 1 : 0); }
 
   private lodFor(d: number) { return d <= 1 ? 0 : d; }
   /** Streams chunks around (x, z). Returns how many are still waiting. */
   update(x: number, z: number, budgetMs: number): number {
-    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), R = this.radius;
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), R = this.radius; let moved = false;
     if (cx !== this.ccx || cz !== this.ccz) {
-      this.ccx = cx; this.ccz = cz; this.queue = []; const lim = Math.ceil(HALF / CHUNK) + 1;
-      for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > R + 1) { this.drop(c); this.chunks.delete(k); }
-      for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const X = cx + a, Z = cz + b, d = Math.max(Math.abs(a), Math.abs(b)); if (Math.abs(X) > lim || Math.abs(Z) > lim) continue; const lod = this.lodFor(d), c = this.chunks.get(this.key(X, Z)); if (c && c.lod === lod) continue; if (c && c.lod > 3 && lod > 3) continue; this.queue.push({ cx: X, cz: Z, lod, d: d + (c ? 0.5 : 0) }); }
+      moved = true; this.ccx = cx; this.ccz = cz; this.queue = []; const lim = Math.ceil(HALF / CHUNK) + 1; this.w.prune(cx, cz, R + 3);
+      for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > (c.gen === this.gen ? R + 1 : R)) { this.drop(c); this.chunks.delete(k); }
+      const J = this.job?.q; if (J && this.lodFor(Math.max(Math.abs(J.cx - cx), Math.abs(J.cz - cz))) !== J.lod) this.abandon();
+      for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const X = cx + a, Z = cz + b, d = Math.max(Math.abs(a), Math.abs(b)); if (Math.abs(X) > lim || Math.abs(Z) > lim || (this.job && this.job.q.cx === X && this.job.q.cz === Z)) continue; const lod = this.lodFor(d), c = this.chunks.get(this.key(X, Z)); if (c && c.gen === this.gen && (c.lod === lod || (c.lod > 3 && lod > 3))) continue; this.queue.push({ cx: X, cz: Z, lod, d: d + (c ? 0.5 : 0) }); }
       this.queue.sort((p, q) => p.d - q.d);
     }
-    const t0 = performance.now(); let any = false;
-    while (this.queue.length) { const q = this.queue.shift()!, k = this.key(q.cx, q.cz), o = this.chunks.get(k), c = this.build(q.cx, q.cz, q.lod); if (o) this.drop(o); this.chunks.set(k, c); this.group.add(c.g); any = true; if (performance.now() - t0 > budgetMs) break; }
+    const t0 = performance.now(); let any = false, last = t0;
+    while (this.job || this.queue.length) {
+      if (!this.job) { const q = this.queue.shift()!; this.job = { q, run: this.build(q.cx, q.cz, q.lod) }; }
+      const r = this.job.run.next(); if (r.done) { const c = r.value, k = this.key(c.cx, c.cz), o = this.chunks.get(k); this.job = null; if (c.gen !== this.gen) { this.drop(c); continue; } if (o) this.drop(o); this.chunks.set(k, c); this.group.add(c.g); any = true; }
+      const now = performance.now(); this.worst = Math.max(this.worst, now - last); last = now; if (now - t0 > budgetMs) break;
+    }
+    if (any || moved || performance.now() - this.treeT > 350) { this.treeT = performance.now(); this.swapTrees(x, z); }
+    if (!this.pending && this.old.length) { const used = new Set([...this.chunks.values()].map(c => c.m)); this.old = this.old.filter(m => used.has(m) || (m.dispose(), false)); }
     this.buildMs = performance.now() - t0;
-    if (any || !this.queue.length) { let r = -1; for (let q = 0; q <= R; q++) { let ok = true; for (let a = -q; a <= q && ok; a++) for (let b = -q; b <= q; b++) if (Math.max(Math.abs(a), Math.abs(b)) === q && !this.chunks.has(this.key(cx + a, cz + b)) && Math.abs(cx + a) <= 15 && Math.abs(cz + b) <= 15) { ok = false; break; } if (!ok) break; r = q; } r < 0 ? U.uHole.value.set(0, 0, 0, 0) : U.uHole.value.set((cx - r) * CHUNK, (cx + r + 1) * CHUNK, (cz - r) * CHUNK, (cz + r + 1) * CHUNK); }
-    return this.queue.length;
+    if (any || moved) { let r = -1; for (let q = 0; q <= R; q++) { let ok = true; for (let a = -q; a <= q && ok; a++) for (let b = -q; b <= q; b++) if (Math.max(Math.abs(a), Math.abs(b)) === q && !this.chunks.has(this.key(cx + a, cz + b)) && Math.abs(cx + a) <= 15 && Math.abs(cz + b) <= 15) { ok = false; break; } if (!ok) break; r = q; } r < 0 ? U.uHole.value.set(0, 0, 0, 0) : U.uHole.value.set((cx - r) * CHUNK, (cx + r + 1) * CHUNK, (cz - r) * CHUNK, (cz + r + 1) * CHUNK); }
+    return this.pending;
   }
   heightMap!: any;
   /** One coarse mesh of the whole region, so mountains stay on the horizon beyond the streamed chunks. */

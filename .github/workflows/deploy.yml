@@ -10,8 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm install --omit=optional
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -25,3 +25,17 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  browser:
+    # Reports problems without holding back a deployment.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build && npm run test:browser
+      - run: npm run test:compat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots, if-no-files-found: ignore }
