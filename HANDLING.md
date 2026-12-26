@@ -49,25 +49,27 @@ catch       30deg 1.8s  28deg 1.8s  23deg 1.8s  26deg 1.8s  26deg 1.9s  32deg 1.
 
 ## After
 
+Measured with the same script as "Before". An earlier copy of this report used a different version of the script here and showed `resp` about 33 ms too low.
+
 ```
 id              sprint        kaze        g440       nomad     trekker   driftspec      talwar       indra
 uturn              7.9         6.4           9         9.1           8         4.9         8.5         8.7
-resp50             117         133         142         133         100         133         133         133
-over50               3           5           4           2           7           3           1           1
-g50               0.96        0.95        0.89        0.94        0.83        1.01        1.16        1.28
-slip50               1         0.1         0.2         0.9         0.1         2.9         1.2         1.6
-resp100             67          75          83          75          67          83          83          83
-over100             20          26          26          19          22          20          18          11
-g100              0.99        1.01        0.95        0.98        0.92        1.21        1.28        1.46
-slip100            2.8         3.3         3.6           3         3.4         7.4         2.4         1.9
-lane140          1.8m yaw24 slip2.2 left0.7       1.8m yaw26 slip2.6 left1.1       1.5m yaw25 slip2.5 left1.2       1.8m yaw23 slip2.2 left0.8       1.4m yaw25 slip2.6 left1.2       1.6m yaw33 slip3.4 left2.3       2.8m yaw27 slip2.3 left0.4       3.4m yaw29 slip2.0 left0.1
-lane220                                   -                                -       1.1m yaw25 slip2.9 left1.5       1.6m yaw22 slip2.5 left1.0                                -       0.6m yaw36 slip4.3 left3.6       3.3m yaw27 slip2.8 left0.6       4.6m yaw29 slip2.7 left0.2
+resp50             150         158         167         158         142         150         158         167
+over50               3           5           5           3           4           4           1           1
+g50               0.96        0.95        0.89        0.94        0.85        1.01        1.16        1.28
+slip50               1         0.1         0.2         0.9           0         2.8         1.2         1.6
+resp100            100         108         117         117         100         108         117         117
+over100             20          25          25          16          20          20          16           9
+g100              0.99        1.01        0.95        1.01        0.91         1.2        1.27        1.46
+slip100            2.8         3.4         3.5         3.1         3.3         7.2         2.4         1.9
+lane140          1.9m yaw23 slip2.3 left0.9       1.8m yaw26 slip2.7 left1.3       1.4m yaw25 slip2.5 left1.5       1.8m yaw22 slip2.2 left0.9       1.4m yaw24 slip2.7 left1.4       1.5m yaw33 slip3.7 left2.9       2.8m yaw27 slip2.3 left0.7       3.3m yaw28 slip2.0 left0.4
+lane220                                   -                                -       1.4m yaw24 slip3.0 left1.4       1.7m yaw21 slip2.5 left1.0                                -       1.3m yaw35 slip4.3 left3.3       3.3m yaw26 slip2.8 left0.6       4.4m yaw27 slip2.5 left0.3
 stop          39/49/48    37/47/47    39/51/50    37/49/42    41/54/41    36/47/47    28/37/39    25/33/37
 revDelay          0.57        0.56        0.57        0.52        0.54        0.57        0.51        0.47
 revTop              30          30          30          30          30          30          30          30
-powerOut     2deg 0.2s   7deg 0.5s   8deg 0.6s   2deg 0.3s   2deg 0.3s  26deg 1.5s   7deg 0.4s   2deg 0.2s
-powerWet     2deg 0.2s  14deg 0.9s  14deg 1.0s   4deg 0.3s   3deg 0.3s  25deg 2.3s  12deg 0.7s   3deg 0.2s
-catch       33deg 1.3s  31deg 1.6s  25deg 1.7s  28deg 1.3s  29deg 1.5s  34deg 1.8s  37deg 1.2s  41deg 1.1s
+powerOut     2deg 0.3s   7deg 0.6s   8deg 0.6s   2deg 0.3s   2deg 0.4s  25deg 1.5s   7deg 0.5s   2deg 0.3s
+powerWet     2deg 0.3s  14deg 0.9s  14deg 1.0s   4deg 0.4s   3deg 0.3s  25deg 2.3s  12deg 0.8s   3deg 0.3s
+catch       30deg 1.3s  28deg 1.6s  23deg 1.7s  25deg 1.3s  26deg 1.5s  32deg 1.8s  34deg 1.2s  38deg 1.1s
 ```
 
 uturn: width in metres. resp: ms to 63% of the turn rate at that speed. over: yaw overshoot, %. g: cornering. lane: sideways travel, peak yaw rate, peak slip and heading left over after a quick left-right. stop: 100 to 0 in metres, dry/wet/gravel. revDelay: seconds held before reversing. revTop: km/h. powerOut, powerWet: full throttle in a corner, worst slide and time to recover. catch: handbrake slide and time to recover.
@@ -77,3 +79,23 @@ uturn: width in metres. resp: ms to 63% of the turn rate at that speed. over: ya
 Parking nose first and backwards between two cars with on/off buttons, U-turn, slalom, right angle, lane change, emergency stop dry and wet, wet corner, gravel, reversing, and the same presses at 30, 45, 60, 90 and 144 fps. After five seconds the car ends within 3.2 m, because a press can only land on the next frame.
 
 On gravel, cars with off-road tyres hold about as well as a road car on wet tarmac. That is deliberate.
+
+## Collisions, before and after
+
+Same script on both versions, real map objects, 20 to 120 km/h, straight, offset and angled hits. "Before" is the build that was live.
+
+| Object | Before: deepest overlap, driven through | After |
+|---|---|---|
+| Lamp post | 0.27 m, 16 of 54 | 0, none |
+| Traffic signal | 0.49 m, 18 of 54 | 0, none |
+| Billboard leg | 1.00 m, 36 of 54 | 0, none |
+| Gantry leg | 1.04 m, 36 of 54 | 0, none |
+| Fuel pump | 1.26 m, 30 of 45 | 0.06 m, none |
+| Water tower leg | 0, none | 0.05 m, none |
+| Vegetable cart | 1.56 m, 27 of 54 | 0, none |
+| City pavement | wheels sink 0.36 m | 0 (708 places) |
+| Body corner in the ground, off road | up to 2.33 m | up to 1.09 m, for a moment, landing on a steep slope |
+
+Nearby objects are gathered every 4 m, so no step looks at the whole map. Shapes used for collisions are separate from the drawn models; a test compares the two for every kind of object.
+
+Limits: a guard rail hit from its outer side could only be tested on an artificial road, because the map has no flat ground behind one. Trees, rocks and walls behave as before.

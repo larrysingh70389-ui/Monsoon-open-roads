@@ -30,6 +30,6 @@ export class Drivetrain {
     return (drive * 0.9 - brake) * r;
   }
   /** Automatic selection of forward or reverse, at walking pace. */
-  select(g: number) { if (g === this.gear) return; this.gear = g; this.changes++; this.lastDir = 0; this.shiftT = 0.12; this.hold = 0.3; }
+  select(g: number) { if (g === this.gear) return; this.gear = g; this.changes++; this.lastDir = 0; this.shiftT = 0; this.hold = 0.3; }
   shift(d: number) { const g = clamp(this.gear + d, -1, this.c.gears); if (g === this.gear || (g === 0 && false)) return false; this.gear = g; this.changes++; this.lastDir = d; this.shiftT = this.shiftTime * (d > 0 ? 1 : 0.7); this.hold = this.shiftT + 0.28; this.justShifted = 0.2; return true; }
 }
