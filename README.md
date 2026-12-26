@@ -54,6 +54,7 @@ npm run test:compat   # https, sub-path, tilt, touch, failure screens
 npm run test:perf     # draw calls, triangles, script time, memory
 npm run test:presets  # every graphics preset in six conditions
 npm run test:audio    # sound, volumes, mute, tunnel reverb
+npm run bench         # the game's own work per frame in nine situations
 npm run test:long     # an hour of driving in accelerated time, memory watched
 ```
 

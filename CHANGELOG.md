@@ -2,7 +2,30 @@
 
 ## 1.2.0
 
-Graphics and sound. Saves, cars, races, regions, controls and handling are unchanged.
+Two parts: performance and handling, then graphics and sound. Saves, cars, races and regions are unchanged.
+
+### Performance and handling
+
+Fixed
+- Phones with 75, 90 or 144 Hz screens were held to about 30 fps at low quality, however fast they were.
+- One slow spell left the game at 30 fps for good.
+- Engine braking pushed a reversing car faster, up to 150 km/h.
+- Thunder before the sound had started threw an error (first 1.2.0 build).
+- Rival cars moved in small steps.
+
+Smoother
+- World built in smaller slices, chunks ahead first, unchanged ground reused. Fewer reflection updates and allocations.
+- Performance preset for weaker phones. Readout shows 1% low, render time, resolution and screen rate.
+- A frame may simulate at most 71 ms; long pauses no longer count as driving or as a slow phone.
+
+Handling
+- Speed-sensitive steering, one smoothing stage, calmer at speed, slides easier to catch, a character per car.
+- Brake holds the car before reversing; reverse limited to 30 km/h.
+- Two larger, separate steering buttons.
+
+See `PERFORMANCE.md` and `HANDLING.md`.
+
+### Graphics and sound
 
 Graphics
 - Paint with metallic flake, lacquer reflections of the live sky, and road film when wet. Tinted glass with rain on it. Moulded lamp lenses.
@@ -26,7 +49,7 @@ Performance
 - Sky is drawn last, so hidden sky costs nothing. Fewer sound layers on low presets and battery saver.
 
 Tests
-- 8 more unit tests; new preset, sound and long-drive suites.
+- 34 more unit tests; new preset, sound, long-drive and benchmark suites.
 
 ## 1.1.0
 

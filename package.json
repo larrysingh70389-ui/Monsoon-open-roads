@@ -15,7 +15,8 @@
     "test:perf": "node tests/perf.mjs",
     "test:audio": "node tests/audio.mjs",
     "test:presets": "node tests/presets.mjs",
-    "test:long": "node tests/longdrive.mjs"
+    "test:long": "node tests/longdrive.mjs",
+    "bench": "node tests/bench.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

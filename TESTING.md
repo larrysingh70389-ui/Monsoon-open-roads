@@ -8,29 +8,21 @@ Run on a cloud Linux machine, Chrome headless with software rendering, from a fr
 |---|---|---|
 | **Verified** | The real code ran and the result was checked | Type check, both builds, unit tests, engine synthesis (loops, loudness, differences between cars), sound in Chrome measured from its output (starts on a tap, every layer heard, mute, volumes, tunnel reverb), every graphics preset in six conditions, save and reload, draw calls, triangles, memory |
 | **Simulated** | The real code ran against a stand-in for hardware or a person | Touch and phone screens, tilt, automatic quality at 30 and 60 fps, slow processor, races and long drives (a script steers, time is accelerated, most frames are not drawn) |
-| **Not tested** | No evidence either way | Any physical phone; real frame rate, heat and battery; touch and tilt feel; sound through a phone speaker or headphones, and whether people find it realistic; vibration; Bluetooth gamepads; `npm ci` downloading from the registry; the GitHub workflow |
+| **Not tested** | No evidence either way | Any physical phone; real frame rate, heat and battery; touch, tilt and handling feel; sound through a phone speaker or headphones, and whether people find it realistic; vibration; Bluetooth gamepads; the GitHub workflow |
 
 "Picture ms" is the time software rendering takes to draw one frame. It has no meaning as a phone frame rate. It is only good for comparing two versions on the same machine.
 
-## Cost of the new graphics
+Comparison with 1.1.0 and the first 1.2.0: `PERFORMANCE.md`. Handling: `HANDLING.md`.
 
-| Preset | 1.1.0, dry / rain | 1.2.0, dry / rain | Change |
-|---|---|---|---|
-| Very low | 28 / 30 ms | 27 / 31 ms | none measurable |
-| Low | 45 / 47 | 45 / 52 | 0 to 11% |
-| Medium | 208 / 224 | 235 / 253 | about 13% |
-| High | 351 / 367 | 417 / 440 | about 19% |
-| Ultra, chosen by hand | 679 / 694 | 1098 / 1134 | about 63%, from contact shading and glow |
-
-Draw calls and memory are about the same as 1.1.0. When automatic quality reaches Ultra by itself, contact shading and glow stay off.
+`npm ci` ran successfully here for the first time (6 packages).
 
 ## Type check and builds
 
 ```
-exit 0, no errors
-built dist/game.js 876 KB
-built dist-single/index.html 1049 KB
-built dist/game.js 876 KB
+typecheck exit 0
+built dist/game.js 882 KB
+built dist-single/index.html 1054 KB
+built dist/game.js 882 KB
 ```
 
 ## Unit tests, `npm test`
@@ -45,16 +37,16 @@ ok 5 - audio: no two cars share a timbre, even with pitch set aside
 ok 6 - audio: opening the throttle brightens the exhaust, closing it dulls it
 ok 7 - audio: tunnel impulse decays and has unit energy
 ok 8 - settings: v1.1 settings load with the new audio and shading options added
-# bazaar/sprint 1.6km 76s avg 73km/h resets 0
+# bazaar/sprint 1.6km 76s avg 74km/h resets 0
 # \# rajpath/rallyx 2.0km 76s avg 93km/h resets 0
-# \# oldghat/vajras 3.2km 110s avg 106km/h resets 0
+# \# oldghat/vajras 3.2km 109s avg 106km/h resets 0
 # \# forest/trekker 3.1km 103s avg 108km/h resets 0
-# \# bullock/rhino 5.1km 142s avg 130km/h resets 0
+# \# bullock/rhino 5.1km 141s avg 130km/h resets 0
 # \# expressway/raiden 5.4km 77s avg 251km/h resets 0
-# \# strip/indra 1.4km 20s avg 258km/h resets 0
+# \# strip/indra 1.4km 20s avg 259km/h resets 0
 # \# ring/megha 5.3km 133s avg 144km/h resets 0
 # \# indiacup/blackbuck 9.7km 202s avg 173km/h resets 0
-# after 60 s: 1484 1519 1419 1569 1474 1544
+# after 60 s: 1489 1529 1419 1569 1474 1549
 ok 9 - level curve rises and rewards scale with place and difficulty
 ok 10 - buying, selling and upgrading respect the balance
 ok 11 - upgrades change the numbers physics uses
@@ -68,118 +60,147 @@ ok 18 - AI rivals finish every race type without giving up
 ok 19 - a full grid can share a road
 ok 20 - road height is continuous along every road (no stair steps)
 ok 21 - nothing solid stands on a road
-# sprint:7.4s r355  kaze:6.1s r422  trekker:8.0s r256  rallyx:4.0s r491  g440:6.7s r412  vajras:5.1s r527  nomad:4.8s r422  raiden:3.5s r636  driftspec:6.5s r590  blackbuck:5.4s r622  rhino:3.9s r452  talwar:4.0s r786  rudra:2.9s r806  megha:2.6s r995  indra:2.7s r999
+# wet full-throttle slide, degrees: sprint 2, kaze 13, trekker 3, rallyx 4, g440 13, vajras 11, nomad 4, raiden 7, driftspec 21, blackbuck 12, rhino 4, talwar 12, rudra 4, megha 4, indra 3
+ok 22 - steering: 35 degrees when parking, 12 or less on the motorway, no steps between
+ok 23 - steering: wheels turn at about 3 rad/s and centre at 3.8 in town, more slowly at speed
+ok 24 - steering: analogue curve keeps the ends and softens the middle
+ok 25 - parking: nose first between two parked cars, touching neither
+ok 26 - parking: backwards between two parked cars, touching neither
+ok 27 - U-turn: every car turns round inside ten metres
+ok 28 - slalom: taps left and right at 50 km/h stay smooth and end straight
+ok 29 - corner: a right angle at 45 km/h fits a city junction
+ok 30 - motorway: one tap moves the car across and it settles by itself
+ok 31 - brakes: straight emergency stop, longer in the wet but not ice
+ok 32 - brakes: holding the pedal stops the car, waits, then reverses; pressing again reverses at once
+ok 33 - regression: reverse is limited to 32 km/h (engine braking used to push the car faster)
+ok 34 - reverse: steering works, and Go brakes to a stop before driving off
+ok 35 - grip: dry beats wet beats gravel, and wet is not ice
+ok 36 - slides: full throttle out of a wet corner is caught by letting go of the button
+ok 37 - character: the starter is the calmest car, and the classes really differ
+ok 38 - frame rate: the same button presses end in the same place at 30, 45, 60, 90 and 144 frames a second
+ok 39 - pacing: targets are rates the screen can show evenly
+ok 40 - regression: a fast phone keeps full quality on 60, 75, 90, 120 and 144 Hz screens
+ok 41 - pacing: a slower phone settles on an even rate, not a wobble
+ok 42 - pacing: a slow spell does not leave the game at 30 for ever
+ok 43 - pacing: a long gap is not counted as a slow frame
+ok 44 - settings: the Performance preset is kept, odd values are not
+ok 45 - streaming: ground already on show is handed on, not rebuilt, and nothing leaks
+ok 46 - streaming: chunks ahead arrive before chunks behind
+ok 47 - streaming: trees are the same planted at once or in slices
+# sprint:7.4s r355  kaze:6.1s r422  trekker:8.0s r256  rallyx:4.0s r491  g440:6.6s r412  vajras:5.1s r527  nomad:4.8s r422  raiden:3.5s r636  driftspec:6.4s r590  blackbuck:5.4s r622  rhino:3.9s r452  talwar:3.9s r786  rudra:2.9s r806  megha:2.6s r995  indra:2.7s r999
 # sprint 201 of 198
 # raiden 301 of 296
 # indra 426 of 418
-# dry 32.6 m wet 42.4 m
-# sprint yaw -0.92 peak g 1.00 drift 0.04 up 1.00
-# g440 yaw -0.83 peak g 0.94 drift 0.04 up 1.00
-# megha yaw -1.12 peak g 1.37 drift 0.04 up 1.00
-# trekker yaw -0.82 peak g 0.90 drift 0.04 up 1.00
-# driftspec yaw -1.04 peak g 1.00 drift 0.18 up 1.00
-ok 22 - tyre curve peaks at unit slip and falls when sliding
-ok 23 - rain and loose surfaces reduce grip; off-road tyres win some back
-ok 24 - all fifteen cars settle at ride height and stay still
-ok 25 - 0-100 km/h is plausible and ordered by class
-ok 26 - top speed approaches the stated figure
-ok 27 - braking: 100-0 in a sane distance, longer in the wet
-ok 28 - steering turns the right way and lateral grip is bounded
-ok 29 - handbrake breaks the rear loose
-ok 30 - weight moves forward under braking
-ok 31 - step size barely changes the result (frame-rate independence)
-ok 32 - reverse works from rest
-ok 33 - gear ratios fall and torque curve delivers rated power
-ok 34 - grass is slower than tarmac
-ok 35 - real world: car driven along a road stays on it, parapets hold it on a bridge
-ok 36 - tunnel walls and parapets do not touch a car in the middle of the road
-# wet stop from 97 km/h: ABS 45.1 m, locked 56.2 m
-# Sprint 0-100: stock 7.43 s, upgraded 6.17 s
-# weak: {"level":1,"scale":0.6499999999999999,"cap":30} 30.0 fps
+# dry 32.7 m wet 42.4 m
+# sprint yaw -0.91 peak g 0.99 drift 0.04 up 1.00
+# g440 yaw -0.82 peak g 0.93 drift 0.05 up 1.00
+# megha yaw -1.10 peak g 1.37 drift 0.03 up 1.00
+# trekker yaw -0.81 peak g 0.88 drift 0.04 up 1.00
+# driftspec yaw -0.97 peak g 1.01 drift 0.12 up 1.00
+ok 48 - tyre curve peaks at unit slip and falls when sliding
+ok 49 - rain and loose surfaces reduce grip; off-road tyres win some back
+ok 50 - all fifteen cars settle at ride height and stay still
+ok 51 - 0-100 km/h is plausible and ordered by class
+ok 52 - top speed approaches the stated figure
+ok 53 - braking: 100-0 in a sane distance, longer in the wet
+ok 54 - steering turns the right way and lateral grip is bounded
+ok 55 - handbrake breaks the rear loose
+ok 56 - weight moves forward under braking
+ok 57 - step size barely changes the result (frame-rate independence)
+ok 58 - reverse works from rest
+ok 59 - gear ratios fall and torque curve delivers rated power
+ok 60 - grass is slower than tarmac
+ok 61 - real world: car driven along a road stays on it, parapets hold it on a bridge
+ok 62 - tunnel walls and parapets do not touch a car in the middle of the road
+# wet stop from 97 km/h: ABS 45.1 m, locked 52.4 m
+# Sprint 0-100: stock 7.45 s, upgraded 6.13 s
+# weak: {"level":1,"scale":0.6099999999999999,"cap":30} 30.0 fps
 # capable: {"level":3,"scale":0.94,"cap":60} 60.0 fps
-# middling: {"level":2,"scale":0.8600000000000001,"cap":60} 59.3 fps 5 changes in 120 s
-# cool {"level":3,"scale":0.92,"cap":60} hot {"level":2,"scale":0.6499999999999999,"cap":60} cooled {"level":2,"scale":1,"cap":60}
+# middling: {"level":2,"scale":0.72,"cap":60} 58.6 fps 6 changes in 120 s
+# cool {"level":3,"scale":0.68,"cap":60} hot {"level":2,"scale":0.63,"cap":60} cooled {"level":2,"scale":1,"cap":60}
 # most chunks held 63 most cached tiles 544
 # detailed trees 57
-ok 37 - physics: the same inputs always give the same result
-ok 38 - physics: every car survives ten seconds of random abuse without NaN or flying off
-ok 39 - physics: ABS shortens a wet stop and keeps the wheels turning
-ok 40 - physics: manual gearbox holds a gear, automatic changes up
-ok 41 - physics: engine upgrades make the car measurably quicker
-ok 42 - physics: hitting a building stops the car outside it
-ok 43 - race: countdown, gates in order, finish and results
-ok 44 - race: a circuit needs every lap
-ok 45 - race: standing still never finishes, and skipping to the end does not count
-ok 46 - race: cross-country fails when time runs out, pursuit fails when boxed in
-ok 47 - race: drift chain banks points, a crash loses them
-ok 48 - save: a 1.0.0 save loads unchanged in this version
-ok 49 - save: rapid saves never interleave, the last one wins
-ok 50 - settings: 1.0.0 settings gain the new keys and keep their values
-ok 51 - tilt: right side down steers right in all four orientations
-ok 52 - tilt: orientation-event fallback agrees with gravity
-ok 53 - tilt: dead zone, calibration, sensitivity and limits
-ok 54 - auto quality: a weak phone settles at a steady 30
-ok 55 - auto quality: a capable phone keeps 60 and its detail level
-ok 56 - auto quality: a middling phone finds 60 without endless changes
-ok 57 - auto quality: slows down with a phone that overheats, recovers when it cools
-ok 58 - auto quality: a chosen preset is never changed, battery saver caps at 30
-ok 59 - streaming: loads the full ring, detailed near the car
-ok 60 - streaming: driving across the whole map keeps the chunk count and caches bounded
-ok 61 - streaming: ground is identical built whole, in slices, or after being forgotten
-ok 62 - streaming: a quality change replaces chunks without emptying the world, then frees the old materials
-ok 63 - streaming: each tree is drawn once, detailed or simple
-# tests 63
-# pass 63
+ok 63 - physics: the same inputs always give the same result
+ok 64 - physics: every car survives ten seconds of random abuse without NaN or flying off
+ok 65 - physics: ABS shortens a wet stop and keeps the wheels turning
+ok 66 - physics: manual gearbox holds a gear, automatic changes up
+ok 67 - physics: engine upgrades make the car measurably quicker
+ok 68 - physics: hitting a building stops the car outside it
+ok 69 - race: countdown, gates in order, finish and results
+ok 70 - race: a circuit needs every lap
+ok 71 - race: standing still never finishes, and skipping to the end does not count
+ok 72 - race: cross-country fails when time runs out, pursuit fails when boxed in
+ok 73 - race: drift chain banks points, a crash loses them
+ok 74 - save: a 1.0.0 save loads unchanged in this version
+ok 75 - save: rapid saves never interleave, the last one wins
+ok 76 - settings: 1.0.0 settings gain the new keys and keep their values
+ok 77 - tilt: right side down steers right in all four orientations
+ok 78 - tilt: orientation-event fallback agrees with gravity
+ok 79 - tilt: dead zone, calibration, sensitivity and limits
+ok 80 - auto quality: a weak phone settles at a steady 30
+ok 81 - auto quality: a capable phone keeps 60 and its detail level
+ok 82 - auto quality: a middling phone finds 60 without endless changes
+ok 83 - auto quality: slows down with a phone that overheats, recovers when it cools
+ok 84 - auto quality: a chosen preset is never changed, battery saver caps at 30
+ok 85 - streaming: loads the full ring, detailed near the car
+ok 86 - streaming: driving across the whole map keeps the chunk count and caches bounded
+ok 87 - streaming: ground is identical built whole, in slices, or after being forgotten
+ok 88 - streaming: a quality change replaces chunks without emptying the world, then frees the old materials
+ok 89 - streaming: each tree is drawn once, detailed or simple
+# tests 89
+# pass 89
 # fail 0
 ```
 
 ## Acceptance, `npm run test:browser`
 
 ```
-ok 1 - open the page and load the main menu (3.9s)
-ok 2 - start the game with a tap (0.6s)
+ok 1 - open the page and load the main menu (3.7s)
+ok 2 - start the game with a tap (0.7s)
 ok 3 - the world and the car are there (0.0s)
 ok 4 - hold Go: the car accelerates (1.8s)
 ok 5 - steer with a second finger while still on the throttle (0.4s)
 ok 6 - brake and handbrake (1.3s)
-ok 7 - switch through all five cameras (3.7s)
+ok 7 - switch through all five cameras (3.5s)
 ok 8 - pick a race on the map and line up (1.6s)
-# {"gates":6,"s":85.53333333333104,"phase":"done","place":5,"total":6}
-ok 9 - drive every checkpoint and finish (bot on the player controls, simulated time) (0.8s)
-ok 10 - results screen pays credits and XP (2.1s)
-ok 11 - return to the road and open the garage (1.8s)
-ok 12 - buy a second car and switch to it (0.6s)
-ok 13 - fit an upgrade and repaint (1.2s)
+# {"gates":6,"s":85.49999999999771,"phase":"done","place":5,"total":6}
+ok 9 - drive every checkpoint and finish (bot on the player controls, simulated time) (1.1s)
+ok 10 - results screen pays credits and XP (1.9s)
+ok 11 - return to the road and open the garage (1.1s)
+ok 12 - buy a second car and switch to it (0.7s)
+ok 13 - fit an upgrade and repaint (0.9s)
 ok 14 - reload the page: progress is still there (2.1s)
-ok 15 - Continue puts the saved car back on a road (0.6s)
+ok 15 - Continue puts the saved car back on a road (0.7s)
 ok 16 - settings change and persist; layout editor refuses overlaps (2.9s)
 ok 17 - hiding the tab pauses; losing WebGL recovers (2.5s)
-ok 18 - portrait: the stage turns itself and touch still lands (1.2s)
+ok 18 - portrait: the stage turns itself and touch still lands (1.1s)
 # 18 steps passed, no console errors
 ```
 
 ## Compatibility, `npm run test:compat`
 
 ```
-ok 1 - deployed under a sub-path over https: every file loads, no errors [7 responses] (2.8s)
+ok 1 - deployed under a sub-path over https: every file loads, no errors [7 responses] (3.2s)
 ok 2 - single-file build starts with nothing else beside it (3.1s)
-ok 3 - loading screen shows progress before the menu [11 stages] (1.1s)
+ok 3 - loading screen shows progress before the menu [11 stages] (1.2s)
 ok 4 - no WebGL 2: a plain explanation, not a blank screen (0.1s)
 ok 5 - game file fails to download: explained with a Reload button (0.1s)
-ok 6 - slow connection: the loading screen is on display before the game file arrives (1.7s)
-ok 7 - repeated errors while playing: progress saved and explained (4.0s)
-ok 8 - storage blocked: still playable, falls back [localStorage] (1.2s)
-ok 9 - tilt over https: calibrates, steers both ways, turns the car, survives a reload [source motion, right 0.66, left -0.66] (10.6s)
-ok 10 - tilt in real landscape (screen angle 90) (3.8s)
-ok 11 - tilt over plain http: says it needs https and gives the buttons back (4.4s)
-ok 12 - tilt with a phone that sends nothing: steering pad stays usable (5.6s)
-ok 13 - touch: every press sets the pedal as soon as its event arrives [handler ran 94.6 ms after the event (median, software rendering)] (5.2s)
-ok 14 - touch: sliding a thumb from Go to Brake swaps pedals (3.9s)
-ok 15 - controls fit without overlapping on seven screen shapes, every option on (9.9s)
-ok 16 - Android Back pauses instead of leaving (3.3s)
-ok 17 - automatic quality reacts in the running game [from High: scale 0.8, scale 0.6, scale 0.55] (15.4s)
-ok 18 - paused screens stop drawing [3 frames in 3 s] (6.8s)
-# 18 of 18 passed
+ok 6 - slow connection: the loading screen is on display before the game file arrives (1.9s)
+ok 7 - repeated errors while playing: progress saved and explained (4.4s)
+ok 8 - storage blocked: still playable, falls back [localStorage] (1.3s)
+ok 9 - tilt over https: calibrates, steers both ways, turns the car, survives a reload [source motion, right 0.66, left -0.66] (11.5s)
+ok 10 - tilt in real landscape (screen angle 90) (4.1s)
+ok 11 - tilt over plain http: says it needs https and gives the buttons back (4.6s)
+ok 12 - tilt with a phone that sends nothing: steering pad stays usable (6.0s)
+ok 13 - touch: every press sets the pedal as soon as its event arrives [handler ran 99.7 ms after the event (median, software rendering)] (5.4s)
+ok 14 - touch: sliding a thumb from Go to Brake swaps pedals (4.1s)
+ok 15 - steering buttons: left, right, both, one released, cancelled, focus lost, and never in the way of Go (4.0s)
+ok 16 - Performance preset: chosen in Settings, lighter, and remembered (5.3s)
+ok 17 - controls fit without overlapping on seven screen shapes, every option on (14.3s)
+ok 18 - Android Back pauses instead of leaving (3.5s)
+ok 19 - automatic quality reacts in the running game [from High: scale 0.8, scale 0.6, scale 0.55] (13.4s)
+ok 20 - paused screens stop drawing [3 frames in 3 s] (7.1s)
+# 20 of 20 passed
 ```
 
 ## Graphics presets, `npm run test:presets`
@@ -189,7 +210,7 @@ Numbers are average picture brightness, 0 to 255.
 ```
 pass  Very low: every scene draws a real picture  (noon 124, sunset 103, night rain 71, fog 102, tunnel 43, storm 92)
 pass  Very low: no shadows or post-processing
-pass  Low: every scene draws a real picture  (noon 124, sunset 90, night rain 53, fog 98, tunnel 44, storm 89)
+pass  Low: every scene draws a real picture  (noon 124, sunset 90, night rain 54, fog 98, tunnel 44, storm 89)
 pass  Low: no shadows or post-processing
 pass  Medium: every scene draws a real picture  (noon 114, sunset 95, night rain 60, fog 91, tunnel 47, storm 103)
 pass  Medium: shadows, no post-processing
@@ -210,30 +231,30 @@ pass  no shader or console errors
 pass  silent until the player taps
 pass  starts on the first tap
 pass  stopped and silent when nothing is happening  (0.0000)
-pass  engine audible at idle  (0.057)
-pass  full throttle is louder and brighter than idle  (0.057 to 0.256, 64 to 406 Hz)
-pass  lifting off sounds different at the same revs  (treble falls to 33%)
-pass  does not clip  (0.45)
+pass  engine audible at idle  (0.065)
+pass  full throttle is louder and brighter than idle  (0.065 to 0.255, 53 to 407 Hz)
+pass  lifting off sounds different at the same revs  (treble falls to 29%)
+pass  does not clip  (0.44)
 pass  all cars start and are heard
-pass  cars cover a wide tonal range  (g440 189, trekker 270, nomad 297, sprint 354, raiden 358, talwar 435, vajras 438, kaze 500, blackbuck 509, rallyx 542, megha 564, rhino 783, rudra 975, indra 1230, driftspec 1397)
-pass  no car is far louder than another  (0.118-0.211)
+pass  cars cover a wide tonal range  (g440 197, trekker 266, nomad 267, raiden 335, sprint 344, talwar 425, vajras 439, kaze 507, rallyx 512, blackbuck 513, megha 573, rhino 791, rudra 1012, indra 1168, driftspec 1596)
+pass  no car is far louder than another  (0.115-0.210)
 pass  rain is heard  (0.0492)
-pass  wind at speed is heard  (0.0615)
-pass  tyre squeal is heard  (0.0201)
+pass  wind at speed is heard  (0.0614)
+pass  tyre squeal is heard  (0.0193)
 pass  gravel is heard  (0.0549)
 pass  wet road spray is heard  (0.0615)
-pass  sea is heard  (0.0161)
-pass  waterfall is heard  (0.0587)
-pass  city is heard  (0.0153)
-pass  forest wind is heard  (0.0263)
-pass  mountain wind is heard  (0.0108)
-pass  passing lorry is heard  (0.0207)
-pass  scraping metal is heard  (0.0391)
-pass  asphalt, wet asphalt and gravel sound different  (asphalt 0.006/948 Hz, wet 0.030/4442 Hz, gravel 0.054/2188 Hz)
-pass  rain and wind are duller from the cockpit  (3278 to 1293 Hz)
-pass  a bang rings on inside a tunnel  (0.0000 to 0.0013)
+pass  sea is heard  (0.0143)
+pass  waterfall is heard  (0.0593)
+pass  city is heard  (0.0155)
+pass  forest wind is heard  (0.0260)
+pass  mountain wind is heard  (0.0104)
+pass  passing lorry is heard  (0.0192)
+pass  scraping metal is heard  (0.0386)
+pass  asphalt, wet asphalt and gravel sound different  (asphalt 0.006/957 Hz, wet 0.030/4461 Hz, gravel 0.055/2099 Hz)
+pass  rain and wind are duller from the cockpit  (3303 to 1243 Hz)
+pass  a bang rings on inside a tunnel  (0.0000 to 0.0010)
 pass  the reverb is disconnected again outside
-pass  master volume scales  (0.128 to 0.048)
+pass  master volume scales  (0.127 to 0.048)
 pass  mute is complete silence  (0.0e+0)
 pass  engine volume is separate
 pass  all groups at zero is silence
@@ -247,47 +268,36 @@ pass  no errors in the console
 37/37 audio checks passed
 ```
 
-## Long drives, `npm run test:long`
+## Long drive, `npm run test:long`
 
-120 simulated minutes at Low, then 40 at High. "Stuck and moved on" is the test's simple driver getting wedged, mostly on hairpins. The car is the Sprint throughout; the engine sound changes between six cars.
+120 simulated minutes at Low. "Stuck and moved on" is the test's simple driver getting wedged. The car is the Sprint throughout.
 
 ```
-5 min     5 km  heap 13.5 MB  geo 122  tex 10  prog 46  chunks 99  sound loops 9  audio running
- 10 min    11 km  heap 14.1 MB  geo 133  tex 10  prog 46  chunks 100  sound loops 15  audio running
- 15 min    17 km  heap 14.0 MB  geo 89  tex 10  prog 46  chunks 98  sound loops 18  audio running
- 20 min    23 km  heap 14.4 MB  geo 89  tex 10  prog 46  chunks 90  sound loops 18  audio running
- 25 min    29 km  heap 14.0 MB  geo 108  tex 10  prog 46  chunks 100  sound loops 18  audio running
- 30 min    34 km  heap 13.5 MB  geo 94  tex 10  prog 46  chunks 90  sound loops 18  audio running
- 35 min    41 km  heap 13.7 MB  geo 113  tex 10  prog 46  chunks 95  sound loops 18  audio running
- 40 min    47 km  heap 14.0 MB  geo 89  tex 10  prog 46  chunks 98  sound loops 18  audio running
- 45 min    53 km  heap 13.6 MB  geo 125  tex 10  prog 46  chunks 99  sound loops 18  audio running
- 50 min    61 km  heap 14.7 MB  geo 93  tex 10  prog 46  chunks 97  sound loops 18  audio running
- 55 min    67 km  heap 14.5 MB  geo 83  tex 10  prog 46  chunks 89  sound loops 18  audio running
- 60 min    73 km  heap 14.0 MB  geo 117  tex 10  prog 46  chunks 99  sound loops 18  audio running
- 65 min    78 km  heap 14.7 MB  geo 116  tex 10  prog 46  chunks 100  sound loops 18  audio running
- 70 min    85 km  heap 14.1 MB  geo 85  tex 10  prog 46  chunks 96  sound loops 18  audio running
- 75 min    91 km  heap 13.8 MB  geo 127  tex 10  prog 46  chunks 100  sound loops 18  audio running
- 80 min    98 km  heap 13.8 MB  geo 87  tex 10  prog 46  chunks 99  sound loops 18  audio running
- 85 min   104 km  heap 14.5 MB  geo 103  tex 10  prog 46  chunks 99  sound loops 18  audio running
- 90 min   111 km  heap 14.5 MB  geo 85  tex 10  prog 46  chunks 99  sound loops 18  audio running
- 95 min   117 km  heap 14.0 MB  geo 122  tex 10  prog 46  chunks 99  sound loops 18  audio running
-100 min   123 km  heap 14.4 MB  geo 116  tex 10  prog 46  chunks 97  sound loops 18  audio running
-105 min   128 km  heap 14.5 MB  geo 85  tex 10  prog 46  chunks 92  sound loops 18  audio running
-110 min   135 km  heap 13.9 MB  geo 123  tex 10  prog 46  chunks 97  sound loops 18  audio running
-115 min   140 km  heap 13.8 MB  geo 102  tex 10  prog 46  chunks 98  sound loops 18  audio running
-120 min   146 km  heap 13.9 MB  geo 122  tex 10  prog 46  chunks 99  sound loops 18  audio running
-regions: city, industrial, plains, ghats, coast; stuck and moved on 64 times; second half against first: +0.1 MB
-long drive passed
-
-5 min     6 km  heap 14.4 MB  geo 184  tex 13  prog 52  chunks 195  sound loops 12  audio running
- 10 min    11 km  heap 14.7 MB  geo 153  tex 13  prog 52  chunks 195  sound loops 20  audio running
- 15 min    17 km  heap 15.5 MB  geo 199  tex 13  prog 52  chunks 185  sound loops 24  audio running
- 20 min    23 km  heap 15.6 MB  geo 209  tex 13  prog 52  chunks 195  sound loops 24  audio running
- 25 min    28 km  heap 15.0 MB  geo 173  tex 13  prog 52  chunks 195  sound loops 24  audio running
- 30 min    35 km  heap 15.9 MB  geo 143  tex 13  prog 52  chunks 190  sound loops 24  audio running
- 35 min    40 km  heap 14.7 MB  geo 151  tex 13  prog 52  chunks 195  sound loops 24  audio running
- 40 min    46 km  heap 14.6 MB  geo 121  tex 13  prog 52  chunks 168  sound loops 24  audio running
-regions: city, industrial, plains, ghats, coast; stuck and moved on 18 times; second half against first: -0.2 MB
+5 min     6 km  heap 13.6 MB  geo 107  tex 10  prog 46  chunks 99  sound loops 9  audio running
+ 10 min    11 km  heap 14.1 MB  geo 122  tex 10  prog 46  chunks 98  sound loops 15  audio running
+ 15 min    18 km  heap 14.3 MB  geo 95  tex 10  prog 46  chunks 100  sound loops 18  audio running
+ 20 min    24 km  heap 13.5 MB  geo 121  tex 10  prog 46  chunks 98  sound loops 18  audio running
+ 25 min    30 km  heap 13.7 MB  geo 87  tex 10  prog 46  chunks 97  sound loops 18  audio running
+ 30 min    36 km  heap 13.7 MB  geo 97  tex 10  prog 46  chunks 97  sound loops 18  audio running
+ 35 min    42 km  heap 14.5 MB  geo 110  tex 10  prog 46  chunks 98  sound loops 18  audio running
+ 40 min    48 km  heap 13.9 MB  geo 99  tex 10  prog 46  chunks 98  sound loops 18  audio running
+ 45 min    54 km  heap 13.6 MB  geo 127  tex 10  prog 46  chunks 99  sound loops 18  audio running
+ 50 min    62 km  heap 14.7 MB  geo 93  tex 10  prog 46  chunks 97  sound loops 18  audio running
+ 55 min    68 km  heap 14.8 MB  geo 126  tex 10  prog 46  chunks 99  sound loops 18  audio running
+ 60 min    74 km  heap 14.8 MB  geo 101  tex 10  prog 46  chunks 99  sound loops 18  audio running
+ 65 min    80 km  heap 13.8 MB  geo 112  tex 10  prog 46  chunks 98  sound loops 18  audio running
+ 70 min    86 km  heap 14.1 MB  geo 86  tex 10  prog 46  chunks 96  sound loops 18  audio running
+ 75 min    92 km  heap 14.7 MB  geo 125  tex 10  prog 46  chunks 100  sound loops 18  audio running
+ 80 min    99 km  heap 15.1 MB  geo 95  tex 10  prog 46  chunks 97  sound loops 18  audio running
+ 85 min   105 km  heap 14.1 MB  geo 100  tex 10  prog 46  chunks 98  sound loops 18  audio running
+ 90 min   111 km  heap 14.4 MB  geo 112  tex 10  prog 46  chunks 99  sound loops 18  audio running
+ 95 min   118 km  heap 14.8 MB  geo 110  tex 10  prog 46  chunks 99  sound loops 18  audio running
+100 min   123 km  heap 14.9 MB  geo 130  tex 10  prog 46  chunks 98  sound loops 18  audio running
+105 min   130 km  heap 14.0 MB  geo 95  tex 10  prog 46  chunks 99  sound loops 18  audio running
+110 min   135 km  heap 14.7 MB  geo 170  tex 10  prog 46  chunks 99  sound loops 18  audio running
+115 min   140 km  heap 14.8 MB  geo 110  tex 10  prog 46  chunks 98  sound loops 18  audio running
+120 min   146 km  heap 14.3 MB  geo 136  tex 10  prog 46  chunks 100  sound loops 18  audio running
+regions: city, industrial, plains, ghats, coast; stuck and moved on 55 times; second half against first: +0.4 MB
 long drive passed
 ```
 
@@ -319,20 +329,20 @@ L4 script ms at 4x slower CPU {"streamMax":23.5,"streamP99":9.9,"streamOver16":1
 After (1.2.0):
 
 ```
-L0 {"city":"70 draws 89k","ghats":"80 draws 72k","coast":"54 draws 60k","plains":"73 draws 56k"}
-L0 picture ms (software) {"dryNoon":27,"rainNight":31}
-L0 script ms at 4x slower CPU {"streamMax":17.4,"streamP99":8.5,"streamOver16":1,"logicMedian":0.1,"logicP99":3.8,"hudP95":0.1}
-L1 {"city":"92 draws 101k","ghats":"108 draws 107k","coast":"73 draws 79k","plains":"107 draws 68k"}
-L1 picture ms (software) {"dryNoon":45,"rainNight":52}
-L1 script ms at 4x slower CPU {"streamMax":20.5,"streamP99":9.1,"streamOver16":2,"logicMedian":0.2,"logicP99":6,"hudP95":0.1}
-L1 memory after 4 rounds of quality, garage and race ["12.9MB geo 126 tex 10 prog 42","13.3MB geo 131 tex 10 prog 41","13.4MB geo 132 tex 10 prog 41","13.5MB geo 133 tex 10 prog 41"]
-L2 {"city":"145 draws 146k","ghats":"164 draws 172k","coast":"113 draws 126k","plains":"166 draws 96k"}
-L2 picture ms (software) {"dryNoon":235,"rainNight":253}
-L2 script ms at 4x slower CPU {"streamMax":14.6,"streamP99":9,"streamOver16":0,"logicMedian":0.4,"logicP99":3.8,"hudP95":0.4}
-L3 {"city":"159 draws 135k","ghats":"209 draws 231k","coast":"132 draws 137k","plains":"213 draws 125k"}
-L3 picture ms (software) {"dryNoon":417,"rainNight":440}
-L3 script ms at 4x slower CPU {"streamMax":14.2,"streamP99":9,"streamOver16":0,"logicMedian":0.2,"logicP99":4.4,"hudP95":0.1}
-L4 {"city":"232 draws 154k","ghats":"285 draws 322k","coast":"195 draws 187k","plains":"295 draws 145k"}
-L4 picture ms (software) {"dryNoon":1098,"rainNight":1134}
-L4 script ms at 4x slower CPU {"streamMax":24.7,"streamP99":9.6,"streamOver16":2,"logicMedian":0.2,"logicP99":3.7,"hudP95":0.2}
+L0 {"city":"71 draws 91k","ghats":"79 draws 72k","coast":"53 draws 60k","plains":"70 draws 56k"}
+L0 picture ms (software) {"dryNoon":30,"rainNight":34}
+L0 script ms at 4x slower CPU {"streamMax":15,"streamP99":7.6,"streamOver16":0,"logicMedian":0.2,"logicP99":4.8,"hudP95":0.1}
+L1 {"city":"90 draws 94k","ghats":"108 draws 108k","coast":"74 draws 81k","plains":"107 draws 67k"}
+L1 picture ms (software) {"dryNoon":47,"rainNight":52}
+L1 script ms at 4x slower CPU {"streamMax":10,"streamP99":6.8,"streamOver16":0,"logicMedian":0.1,"logicP99":3.7,"hudP95":0.1}
+L1 memory after 4 rounds of quality, garage and race ["13.0MB geo 128 tex 10 prog 42","13.3MB geo 129 tex 10 prog 41","13.5MB geo 130 tex 10 prog 41","13.6MB geo 130 tex 10 prog 41"]
+L2 {"city":"143 draws 132k","ghats":"166 draws 173k","coast":"115 draws 130k","plains":"166 draws 96k"}
+L2 picture ms (software) {"dryNoon":234,"rainNight":254}
+L2 script ms at 4x slower CPU {"streamMax":12.7,"streamP99":7.3,"streamOver16":0,"logicMedian":0.3,"logicP99":4.2,"hudP95":0.5}
+L3 {"city":"164 draws 148k","ghats":"204 draws 226k","coast":"131 draws 137k","plains":"207 draws 120k"}
+L3 picture ms (software) {"dryNoon":508,"rainNight":499}
+L3 script ms at 4x slower CPU {"streamMax":29.1,"streamP99":7.8,"streamOver16":1,"logicMedian":0.6,"logicP99":7.3,"hudP95":0.4}
+L4 {"city":"232 draws 172k","ghats":"283 draws 321k","coast":"195 draws 187k","plains":"297 draws 149k"}
+L4 picture ms (software) {"dryNoon":1326,"rainNight":1419}
+L4 script ms at 4x slower CPU {"streamMax":16.8,"streamP99":7.9,"streamOver16":1,"logicMedian":0.7,"logicP99":5.3,"hudP95":0.6}
 ```
