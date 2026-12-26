@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math';
+import { glassMaterial, paintMaterial } from '../rendering/Materials';
 import type { Look } from '../garage/Upgrades';
 import type { VehicleConfig } from './VehicleDatabase';
 
@@ -117,7 +118,6 @@ export function buildWheel(c: VehicleConfig, style: number): { tire: any; rim: a
   return { tire: tire.geo(true), rim: rim.geo(true) };
 }
 
-const FIN = [{ metalness: 0.0, roughness: 0.28, clearcoat: 1 }, { metalness: 0.55, roughness: 0.34, clearcoat: 1 }, { metalness: 0.15, roughness: 0.62, clearcoat: 0 }, { metalness: 0.95, roughness: 0.16, clearcoat: 0 }, { metalness: 0.65, roughness: 0.3, clearcoat: 1 }];
 export const FINISHES = ['Gloss', 'Metallic', 'Matte', 'Chrome', 'Pearl'];
 export const RIM_COLORS = [0xc9ccd0, 0x17181b, 0xc99a3a, 0xf3f3ef, 0xb3261e, 0x2b6cb0];
 let shared: any;
@@ -129,9 +129,9 @@ const sharedMats = () => shared || (shared = {
 export class CarModel {
   root = new THREE.Group(); wheels: any[] = []; cabin: any[] = []; private brake: any; private lamp: any; paint: any; shell = new THREE.Group(); dash: any = null; spins: any[] = []; wheelHubs: any[] = []; glow: any;
   constructor(public c: VehicleConfig, public look: Look, hq: boolean, shadows: boolean) {
-    const P = buildBody(c, look), S = sharedMats(), f = FIN[look.finish] || FIN[0], col = new THREE.Color(look.color);
-    this.paint = hq ? new THREE.MeshPhysicalMaterial({ color: col, metalness: f.metalness, roughness: f.roughness, clearcoat: f.clearcoat, clearcoatRoughness: 0.05, iridescence: look.finish === 4 ? 0.7 : 0, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: col, metalness: f.metalness * 0.8, roughness: Math.max(0.2, f.roughness * 0.8), side: THREE.DoubleSide });
-    const glass = new THREE.MeshStandardMaterial({ color: [0x3c5560, 0x0a0d10, 0x020203][look.tint] ?? 0x0a0d10, metalness: 0.4, roughness: 0.06, side: THREE.DoubleSide, envMapIntensity: 1.4 });
+    const P = buildBody(c, look), S = sharedMats(), col = new THREE.Color(look.color);
+    this.paint = paintMaterial({ color: col, finish: look.finish, hq });
+    const glass = glassMaterial(look.tint);
     this.lamp = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, roughness: 0.15, metalness: 0.2, emissive: 0xfff2d8, emissiveIntensity: 0.15, side: THREE.DoubleSide }); this.brake = new THREE.MeshStandardMaterial({ color: 0x7a0a0a, roughness: 0.25, emissive: 0xff0a05, emissiveIntensity: 0.12, side: THREE.DoubleSide });
     const add = (p: Part, m: any, cab = false) => { if (!p.ix.length) return; const o = new THREE.Mesh(p.geo(p !== P.dark && p !== P.metal), m); o.castShadow = shadows; o.receiveShadow = false; this.shell.add(o); if (cab) this.cabin.push(o); };
     add(P.paint, this.paint); add(P.cabin, this.paint, true); add(P.glass, glass, true); add(P.dark, S.dark); add(P.metal, S.metal); add(P.decal, S.decal); add(P.head, this.lamp); add(P.tail, this.brake); this.root.add(this.shell);

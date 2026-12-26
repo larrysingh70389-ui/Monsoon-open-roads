@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U } from '../rendering/Materials';
+import { SCATTER, U } from '../rendering/Materials';
 import { HALF, LAKE } from '../world/TerrainGenerator';
 import type { WorldData } from '../world/WorldData';
 
@@ -10,16 +10,18 @@ export class WaterSystem {
     const water = (lake: boolean) => new THREE.ShaderMaterial({
       uniforms: { ...U, ...fogUniforms, uH: { value: heightMap }, uCloud: fogUniforms.uCloud }, transparent: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `uniform float uTime,uNight,uRain,uWind,uFog; uniform vec3 uSky,uHor,uSunDir,uSunCol,uFogCol; uniform sampler2D uNoise,uH; varying vec3 vW;
+      fragmentShader: `uniform float uTime,uNight,uRain,uWind,uFog,uCloud; uniform vec3 uSky,uHor,uSunDir,uSunCol,uFogCol; uniform sampler2D uNoise,uH; varying vec3 vW;
+        ${SCATTER}
         void main(){ vec3 V=normalize(cameraPosition-vW); float dist=length(cameraPosition-vW); vec2 p=vW.xz; float t=uTime;
-          vec2 a=texture2D(uNoise,p*.011+t*vec2(.006,.004)).rg-.5, b=texture2D(uNoise,p*.031-t*vec2(.009,.012)).gb-.5, c=texture2D(uNoise,p*.13+t*vec2(.03,-.02)).bg-.5;
-          float f=1./(1.+dist*.004); vec2 s=(a*1.1+b*.8+c*.55*f)*(.3+uWind*.4+uRain*.3)*${lake ? '.45' : '1.'}; vec3 N=normalize(vec3(s.x,1.,s.y));
+          vec4 a4=texture2D(uNoise,p*.011+t*vec2(.006,.004)), b4=texture2D(uNoise,p*.031-t*vec2(.009,.012)); vec2 a=a4.rg-.5, b=b4.gb-.5, c=texture2D(uNoise,p*.13+t*vec2(.03,-.02)).bg-.5;
+          float f=1./(1.+dist*.004); vec2 s=(a*1.1+b*.8+c*.75*f)*(.3+uWind*.45+uRain*.35)*${lake ? '.45' : '1.'}; vec3 N=normalize(vec3(s.x,1.,s.y));
           float depth=${lake ? '4.' : `(vW.x>-3400.? texture2D(uH,vec2((p.x+3400.)/1700.,(p.y+${HALF}.)/${2 * HALF}.)).r*14.-10. : -10.)*-1.`};
-          float fr=.03+.97*pow(1.-max(dot(N,V),0.),4.5); vec3 R=reflect(-V,N); vec3 sky=mix(uHor,uSky,clamp(R.y*1.5,0.,1.)); float day=1.-uNight*.9;
-          vec3 deep=${lake ? 'vec3(.03,.085,.06)' : 'vec3(.008,.07,.1)'}, shal=vec3(.09,.32,.29); vec3 col=mix(shal,deep,smoothstep(.0,5.,depth))*day*(.5+.5*uSunCol.g);
-          col=mix(col,sky,fr*.85); col+=uSunCol*pow(max(dot(R,uSunDir),0.),260.)*3.; 
-          float w=sin(depth*2.6+t*.9+a.x*9.)*.5+.5; float foam=smoothstep(1.5,.1,depth)*smoothstep(.35,.95,w+b.x)+smoothstep(.4,.0,depth)*.7; col=mix(col,vec3(.85,.9,.9)*(day*.9+.1),clamp(foam,0.,1.)*${lake ? '0.' : '.85'});
-          float fg=1.-exp(-uFog*uFog*dist*dist); gl_FragColor=vec4(mix(col,uFogCol,fg),1.);
+          float fr=.025+.975*pow(1.-max(dot(N,V),0.),4.6); vec3 R=reflect(-V,N); R.y=abs(R.y); vec3 sky=mix(uHor,uSky,clamp(R.y*1.6,0.,1.)); float cl=smoothstep(.45,.62,texture2D(uNoise,R.xz/(R.y+.2)*.045+t*.0009).r); sky=mix(sky,uHor*.8+uSunCol*.35*(1.-uCloud),cl*.5*(1.-uNight)); float day=1.-uNight*.92;
+          vec3 deep=${lake ? 'vec3(.028,.075,.05)' : 'vec3(.004,.05,.085)'}, mid=${lake ? 'vec3(.05,.12,.075)' : 'vec3(.01,.16,.19)'}, shal=vec3(.12,.36,.31); vec3 lit=(uHor*.55+uSunCol*.6)*day; vec3 col=mix(mix(shal,mid,smoothstep(0.,2.6,depth)),deep,smoothstep(2.,8.,depth))*lit;
+          float crest=clamp((a4.r+b4.g-.86)*2.4,0.,1.); col+=vec3(.02,.16,.14)*crest*uSunCol*pow(clamp(dot(-V,uSunDir)*.5+.5,0.,1.),2.)*day; col=mix(col,sky,fr);
+          vec3 Ng=normalize(vec3(s.x*1.5,1.,s.y*1.5)); float sp=max(dot(reflect(-V,Ng),uSunDir),0.); col+=uSunCol*(pow(sp,420.)*7.+pow(sp,60.)*.35)*(1.-uCloud*.85);
+          float w=sin(depth*2.4+t*.85+a.x*10.)*.5+.5; float lace=smoothstep(.42,.66,b4.g*.6+a4.g*.5); float foam=smoothstep(1.9,.1,depth)*smoothstep(.45,1.,w+b.x*.8)*(.45+.55*lace)+smoothstep(.45,.0,depth)*.75; float caps=smoothstep(.62,.78,b4.b*.55+a4.r*.5)*uWind*smoothstep(3.,7.,depth)*.55; col=mix(col,vec3(.86,.91,.92)*(lit*.75+.04),clamp(foam+caps,0.,1.)*${lake ? '0.' : '.88'});
+          float fg=1.-exp(-uFog*uFog*dist*dist*1.3); gl_FragColor=vec4(mix(col,uFogCol+scatter(-V)*.8,fg),1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
@@ -36,7 +38,7 @@ export class WaterSystem {
     if (!ix.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix);
     this.group.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, ...fogU }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform float uTime,uNight,uFog; uniform vec3 uFogCol,uHor; uniform sampler2D uNoise; varying vec2 vU; varying vec3 vW; void main(){ float n=texture2D(uNoise,vec2(vU.x*.32,vU.y*.13-uTime*.34)).b, m=texture2D(uNoise,vec2(vU.x*.7,vU.y*.3-uTime*.6)).g; float e=1.-smoothstep(.5,1.,abs(vU.x)+n*.35); float d=length(cameraPosition-vW); float fg=1.-exp(-uFog*uFog*d*d); vec3 c=mix(vec3(.5,.62,.66),vec3(1.),n*.6+m*.5)*mix(vec3(1.),uHor,.4)*(1.-.8*uNight); gl_FragColor=vec4(mix(c,uFogCol,fg),e*(.45+.6*m));
+      fragmentShader: `uniform float uTime,uNight,uFog; uniform vec3 uFogCol,uHor,uSunCol; uniform sampler2D uNoise; varying vec2 vU; varying vec3 vW; void main(){ float y=vU.y; float n=texture2D(uNoise,vec2(vU.x*.34,y*.10-uTime*.30)).b, m=texture2D(uNoise,vec2(vU.x*.9+.3,y*.22-uTime*.55)).g, st=texture2D(uNoise,vec2(vU.x*1.7,y*.05-uTime*.42)).b; float e=1.-smoothstep(.42,1.,abs(vU.x)+n*.42); float base=smoothstep(3.2,4.1,y); float d=length(cameraPosition-vW); float fg=1.-exp(-uFog*uFog*d*d); float br=n*.35+m*.35+st*.55; vec3 c=mix(vec3(.34,.47,.52),vec3(1.02),smoothstep(.3,.85,br+base*.35))*(uHor*.75+uSunCol*.45+.04); gl_FragColor=vec4(mix(c,uFogCol,fg),e*clamp(.3+.75*br+base*.4,0.,1.));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` })));
