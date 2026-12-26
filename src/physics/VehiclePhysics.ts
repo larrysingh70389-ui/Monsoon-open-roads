@@ -1,14 +1,17 @@
-import { clamp, lerp } from '../core/math';
+import { clamp, lerp, smooth } from '../core/math';
 import type { VehicleConfig } from '../vehicles/VehicleDatabase';
 import { SURFACE, WorldData, newGround } from '../world/WorldData';
 import { Drivetrain } from './Drivetrain';
+import { reverseThrottle, steerLock, steerRate } from './Steering';
 import { CURVE_SLOPE, PEAK_ALPHA, PEAK_KAPPA, loadFactor, slipCurve, surfaceGrip } from './TireModel';
 
-export interface Controls { throttle: number; brake: number; steer: number; hand: number }
+export interface Controls { throttle: number; brake: number; steer: number; hand: number; /** Multiplies the steering rate: the sensitivity setting. */ quick?: number }
 export interface Assists { abs: boolean; tc: number; esc: number; steer: number; manual: boolean }
 export const DEFAULT_ASSISTS: Assists = { abs: true, tc: 0.7, esc: 0.55, steer: 0.6, manual: false };
 export interface Wheel { x: number; z: number; w: number; spin: number; comp: number; load: number; slip: number; kappa: number; alpha: number; steer: number; surf: number; hit: boolean; cx: number; cy: number; cz: number }
 const G = 9.81;
+/** Seconds a held brake keeps the car still before reverse engages. */
+const REVERSE_DWELL = 0.45;
 
 /**
  * Six-degree-of-freedom car body on four raycast struts. Local axes: +z forward, +y up, +x left.
@@ -19,7 +22,7 @@ export class VehiclePhysics {
   prev = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   R = new Float64Array(9); // columns: left, up, forward
   wheels: Wheel[] = []; drive: Drivetrain; steerPos = 0; speed = 0; fwdSpeed = 0; airborne = 0; impact = 0; scrape = 0; onRoad = true; drift = 0; ax = 0; ay = 0; braking = false; reversing = false;
-  assists: Assists = { ...DEFAULT_ASSISTS }; wet = 0; gripScale = 1; powerScale = 1; upsideT = 0;
+  private brk0 = 0; private still = 0; assists: Assists = { ...DEFAULT_ASSISTS }; wet = 0; gripScale = 1; powerScale = 1; upsideT = 0;
   private I = { x: 0, y: 0, z: 0 }; private k: number[] = []; private d: number[] = []; private rest: number; private hy: number; private g = newGround(); private pv = 0; private pl = 0;
 
   constructor(public c: VehicleConfig, public world: WorldData) {
@@ -33,7 +36,7 @@ export class VehiclePhysics {
     this.rest = c.travel; this.hy = c.wheelR + this.rest - sag - c.cg;
   }
   place(x: number, y: number, z: number, yaw: number) {
-    this.p = { x, y: y + this.c.cg + 0.05, z }; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; this.v = { x: 0, y: 0, z: 0 }; this.w = { x: 0, y: 0, z: 0 }; this.steerPos = 0; this.upsideT = 0; this.drive.gear = 1; this.drive.shiftT = 0; this.drive.rpm = 900;
+    this.p = { x, y: y + this.c.cg + 0.05, z }; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; this.v = { x: 0, y: 0, z: 0 }; this.w = { x: 0, y: 0, z: 0 }; this.steerPos = 0; this.brk0 = 1; this.still = 0; this.upsideT = 0; this.drive.gear = 1; this.drive.shiftT = 0; this.drive.rpm = 900;
     // lie along the slope
     this.rot(); const g = this.world.groundAt(x, z, y, this.g), f = this.R, pitch = -Math.asin(clamp(-(g.nx * f[6] + g.nz * f[8]) / 1, -0.5, 0.5)); const s = Math.sin(pitch / 2), c = Math.cos(pitch / 2), q = this.q; this.q = { x: q.w * s, y: q.y * c, z: -q.y * s, w: q.w * c };
     for (const w of this.wheels) { w.w = 0; w.comp = 0; } this.rot(); this.save(); this.speed = this.fwdSpeed = 0; this.pv = this.pl = 0;
@@ -49,14 +52,20 @@ export class VehiclePhysics {
 
     // pedals: holding the brake at rest selects reverse in automatic
     let thr = clamp(inp.throttle, 0, 1), brk = clamp(inp.brake, 0, 1);
-    if (!as.manual) { if (drive.gear > 0 && brk > 0.1 && vf < 0.8 && thr < 0.1) { drive.gear = -1; } else if (drive.gear < 0 && thr > 0.1 && vf > -0.8) { drive.gear = 1; } if (drive.gear < 0) { const t = thr; thr = brk; brk = t; if (vf < -11) thr = 0; } }
+    if (!as.manual) { 
+      // a brake held from speed stops the car and holds it a moment; pressing it again at rest selects reverse at once
+      const fresh = this.brk0 <= 0.1; this.brk0 = brk; this.still = brk > 0.1 && Math.abs(vf) < 0.5 ? this.still + dt : 0;
+      if (drive.gear > 0 && brk > 0.1 && vf < 0.8 && thr < 0.1 && (fresh || this.still > REVERSE_DWELL)) drive.gear = -1; else if (drive.gear < 0 && thr > 0.1 && vf > -0.8) drive.gear = 1;
+      if (drive.gear < 0) { const t = thr; thr = brk * reverseThrottle(vf); brk = t; }
+    } else if (drive.gear < 0) { if (vf > 2) drive.gear = 1; thr *= reverseThrottle(vf); }
     this.reversing = drive.gear < 0; this.braking = brk > 0.05;
 
     // steering: lock shrinks with speed so full input asks for roughly the grip available
     const want = -clamp(inp.steer, -1, 1), slipA = av > 4 ? Math.atan2(vl, av) : 0, drifting = clamp((Math.abs(slipA) - 0.12) / 0.2, 0, 1), mu = c.grip * (1 - 0.22 * this.wet) * this.gripScale;
-    const gripLock = Math.atan((c.wb * mu * G * 1.05) / Math.max(av * av, 1)) + PEAK_ALPHA * 0.95, lock = Math.min((c.lock * Math.PI) / 180, lerp((c.lock * Math.PI) / 180, gripLock, as.steer > 0.01 ? 1 : 0.55)) * 1;
-    let tgt = want * lock * c.steer; if (as.steer > 0) tgt += clamp(slipA * as.steer * (0.35 + 0.65 * drifting) * (vf > 0 ? 1 : 0), -0.6, 0.6); // self-aligning counter-steer
-    const maxL = (c.lock * Math.PI) / 180, rate = (want === 0 ? 7 : 5.2) * dt * (0.55 + 0.45 * Math.min(1, 14 / (av + 1))) ; this.steerPos = clamp(this.steerPos + clamp(tgt - this.steerPos, -rate, rate), -maxL, maxL);
+    const lock = steerLock(c, av, mu, as.steer > 0.01), maxL = (c.lock * Math.PI) / 180;
+    let tgt = want * lock * c.steer; if (as.steer > 0 && vf > 0) { // wheels ease into a slide; less so when the driver is already turning that way
+      const help = clamp(slipA * as.steer * (0.35 + 0.65 * drifting), -0.6, 0.6); tgt += Math.sign(help) === Math.sign(want) ? help * (1 - 0.5 * Math.abs(want)) : help; }
+    const back = want === 0 || Math.sign(tgt) !== Math.sign(this.steerPos), rate = steerRate(av, back) * (inp.quick || 1) * dt; this.steerPos = clamp(this.steerPos + clamp(tgt - this.steerPos, -rate, rate), -maxL, maxL);
 
     // powertrain
     const F = c.drive === 'FWD' ? 1 : c.drive === 'RWD' ? 0 : c.split, dw = F * (wheels[0].w + wheels[1].w) * 0.5 + (1 - F) * (wheels[2].w + wheels[3].w) * 0.5;
@@ -104,7 +113,7 @@ export class VehiclePhysics {
     const s2 = this.speed * this.speed, drag = 0.61 * c.cda * this.speed * (1); Fx -= v.x * drag; Fy -= v.y * drag; Fz -= v.z * drag; const df = Math.min(c.down * s2, m * G * 1.6) * (ground ? 1 : 0.2); Fx -= ux * df; Fy -= uy * df; Fz -= uz * df;
 
     // stability control nudges yaw rate towards what the front wheels ask for
-    const yr = w.x * ux + w.y * uy + w.z * uz; if (ground > 1 && as.esc > 0 && av > 5) { const cap = (mu * G) / av, des = clamp((vf * Math.tan(this.steerPos)) / (c.wb * (1 + 0.0022 * vf * vf)), -cap, cap), relax = inp.hand > 0.1 ? 0 : 1 - drifting * 0.55 * (1 - as.esc); const t = (des - yr) * this.I.y * 3.4 * as.esc * relax; Tx += ux * t; Ty += uy * t; Tz += uz * t; }
+    const yr = w.x * ux + w.y * uy + w.z * uz; if (ground > 1 && as.esc > 0 && av > 5) { const cap = (mu * G) / av, des = clamp((vf * Math.tan(this.steerPos)) / (c.wb * (1 + 0.0022 * vf * vf)), -cap, cap), esc = clamp(as.esc + c.calm, 0, 1), relax = inp.hand > 0.1 ? 0 : 1 - drifting * 0.55 * (1 - esc) * Math.abs(want); const t = (des - yr) * this.I.y * lerp(3.4, 7.5, smooth(12, 34, av)) * esc * relax - (yr - this.ay / Math.max(av, 5)) * this.I.y * 5.5 * esc * relax * (1 - drifting) * smooth(8, 24, av); /* second part: settles the nose as the car takes its set */ Tx += ux * t; Ty += uy * t; Tz += uz * t; }
     if (!ground) { const k = this.I.x * 1.4; Tx -= w.x * k; Tz -= w.z * k; Ty -= w.y * this.I.y * 0.5; }
 
     // integrate

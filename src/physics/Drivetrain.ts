@@ -27,7 +27,7 @@ export class Drivetrain {
     }
     this.load = throttle; const over = wr > c.redline * 1.01;
     const drive = over ? 0 : this.torqueAt(this.rpm) * throttle, brake = (1 - throttle) * (12 + c.nm * 0.13 * (this.rpm / c.redline)) * Math.min(1, wr / 1400);
-    return (drive * 0.9 - (this.gear < 0 ? -brake : brake)) * r * (this.gear < 0 ? 1 : 1);
+    return (drive * 0.9 - brake) * r;
   }
   shift(d: number) { const g = clamp(this.gear + d, -1, this.c.gears); if (g === this.gear || (g === 0 && false)) return false; this.gear = g; this.shiftT = this.shiftTime * (d > 0 ? 1 : 0.7); this.hold = this.shiftT + 0.28; this.justShifted = 0.2; return true; }
 }
