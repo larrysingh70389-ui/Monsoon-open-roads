@@ -35,6 +35,8 @@ export class TouchControls {
     if (id === 'gas') this.throttle = 1; if (id === 'brake') this.brake = 1; if (id === 'hand') this.hand = 1; if (id === 'nitro') this.nitro = true;
   }
   /** Keeps a moved control on screen and clear of the others. */
+  /** Large buttons plus gear buttons do not fit every phone: shrink the set just enough that nothing overlaps. */
+  fit() { let k = this.s.size; const set = () => this.root.style.setProperty('--ts', k.toFixed(2)); for (set(); k > 0.72 && !this.editing && Object.keys(this.els).some(id => this.els[id].style.display !== 'none' && !this.legal(id)); set()) k -= 0.04; }
   private legal(id: string) { const a = Stage.rect(this.els[id]); if (a.x < 0 || a.y < 0 || a.x + a.w > Stage.w || a.y + a.h > Stage.h) return false; for (const k in this.els) { if (k === id || this.els[k].style.display === 'none') continue; const b = Stage.rect(this.els[k]); if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) return false; } return true; }
   update(dt: number) { if (this.s?.steer !== 'wheel') return; if (![...this.down.values()].includes('wheel')) this.wheelA *= Math.exp(-11 * dt); this.steer = clamp(this.wheelA / 1.55, -1, 1); (this.els.wheel.firstElementChild as SVGElement).style.transform = `rotate(${this.wheelA}rad)`; }
 }
