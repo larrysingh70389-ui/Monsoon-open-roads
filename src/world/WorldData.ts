@@ -19,6 +19,8 @@ export interface Collider { x: number; z: number; r: number; hw: number; hd: num
 export type TreeKind = 0 | 1 | 2 | 3 | 4; // broadleaf, palm, teak, bush, bamboo
 export interface Tree { k: TreeKind; x: number; y: number; z: number; s: number; a: number; t: number }
 
+/** Raised city pavement: width beyond the carriageway, and height. The drawn kerb uses the same numbers. */
+export const PAVE = 3.2, KERB = 0.16;
 const key = (cx: number, cz: number) => (cx + 64) * 256 + cz + 64;
 
 /** Everything about the world that does not need a screen: heights, surfaces, colliders and object placement. */
@@ -53,16 +55,17 @@ export class WorldData {
   /** Highest drivable surface at or just above y: this is what lets cars pass under flyovers and through tunnels. */
   groundAt(x: number, z: number, y: number, o: Ground): Ground {
     const h = this.terrainAt(x, z, this.tn), top = y + 1.6; let best = -1e9, near = 99, cap = 99;
-    o.edge = null; o.d = 99;
+    o.edge = null; o.d = 99; let pave = -1e9, paveD = PAVE;
     this.net.forEachNear(x, z, false, q => {
       const d = Math.abs(q.d) - q.e.hw, fl = q.e.flag[q.i] || q.e.flag[q.i + 1];
       if (d < 0.5 && q.y <= top) {
         // square hits beat rounded segment ends, which only fill the wedge outside a bend
         const end = q.f === 0 || q.f === 1; if (end ? cap > 0 && Math.abs(q.d) < cap : cap > 0 || q.y > best) { best = q.y; o.edge = q.e; o.d = q.d; o.i = q.i; cap = end ? Math.abs(q.d) : 0; }
       }
+      if (d > -0.02 && d < PAVE + 0.1 && q.e.type === 'city' && !fl && q.y <= top && Math.abs(q.y - y) < 3 && Math.min(q.e.s[q.i], q.e.len - q.e.s[q.i + 1]) > 10) { if (d < paveD) { paveD = d; pave = q.y + KERB * Math.min(1, (d + 0.02) / 0.22); } } // nearest strip wins, with a short ramp at the kerb
       if (!fl && d < near && Math.abs(q.y - y) < 6) near = d;
     });
-    const hitE = o.edge as Edge | null; if (hitE && (h > top || best > y - 3)) { // on a road: its smooth surface wins over the coarser terrain grid
+    const hitE = o.edge as Edge | null; if (pave > -1e8 && (!hitE || Math.abs(o.d) > hitE.hw - 0.02)) { o.edge = null; o.y = pave; o.nx = 0; o.ny = 1; o.nz = 0; o.surf = SURF.road; return o; } if (hitE && (h > top || best > y - 3)) { // on a road: its smooth surface wins over the coarser terrain grid
       const e = hitE, i = o.i, sl = (e.y[i + 1] - e.y[i]) / (e.s[i + 1] - e.s[i]), m = 1 / Math.sqrt(1 + sl * sl);
       o.y = best; o.nx = -e.tx[i] * sl * m; o.ny = m; o.nz = -e.tz[i] * sl * m; o.surf = e.type === 'dirt' ? SURF.dirt : SURF.road; return o;
     }
@@ -115,7 +118,7 @@ export class WorldData {
     return l;
   }
   forSolids(x: number, z: number, r: number, fn: (c: Collider) => void) {
-    for (let a = Math.floor((x - r) / CHUNK); a <= Math.floor((x + r) / CHUNK); a++) for (let b = Math.floor((z - r) / CHUNK); b <= Math.floor((z + r) / CHUNK); b++) {
+    const m = r + 2.5; for (let a = Math.floor((x - m) / CHUNK); a <= Math.floor((x + m) / CHUNK); a++) for (let b = Math.floor((z - m) / CHUNK); b <= Math.floor((z + m) / CHUNK); b++) {
       const l = this.collidersIn(a, b); for (let i = 0; i < l.length; i++) { const c = l[i], q = r + (c.r || c.hw + c.hd); const dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < q * q) fn(c); }
     }
   }

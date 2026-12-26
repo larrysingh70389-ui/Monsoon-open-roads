@@ -2,7 +2,7 @@ import { hash2, rng, smooth } from '../core/math';
 import { Geo, L, RGB, rgb } from './Geo';
 import { BRIDGE, Edge, GROUND, ROAD, TUNNEL } from './RoadGenerator';
 import { LAKE, coastX, regionAt } from './TerrainGenerator';
-import type { Collider, WorldData } from './WorldData';
+import { Collider, KERB, PAVE, type WorldData } from './WorldData';
 
 type Kind = 'tower' | 'flats' | 'shops' | 'house' | 'hut' | 'depot' | 'factory' | 'boxes' | 'temple' | 'fuel' | 'festival' | 'lighthouse' | 'billboard' | 'gantry' | 'chai' | 'boat' | 'hay' | 'watertower' | 'turbine' | 'pylon' | 'monument' | 'signal' | 'lamp' | 'busstop' | 'curve' | 'pumphouse' | 'cart' | 'school' | 'mast';
 export interface Item { k: Kind; x: number; y: number; z: number; a: number; w: number; d: number; h: number; q: number; big: boolean; t: number }
@@ -12,6 +12,41 @@ const WALLS = [C.white, C.cream, C.ochre, C.pink, C.mint, C.sky, C.cream, C.whit
 
 export const FESTIVAL = { x: 1080, z: 130 };
 export const MEETS = [{ x: 0, z: 0, a: 0 }];
+
+/** Things that used to be scenery you could drive through. Lamps on flyovers stay out: they stand behind the parapet. */
+const SOLID_ANYWAY = new Set<Kind>(['gantry', 'fuel', 'busstop', 'cart']);
+/** Collision shapes for a placed item: only the parts a car can reach, in the item's own axes. What is drawn is in emit(); the audit test compares the two. */
+export function shapes(it: Item): Collider[] {
+  const { w, d, h } = it, c = Math.cos(it.a), s = Math.sin(it.a), out: Collider[] = [], add = (u: number, v: number, r: number, hw: number, hd: number, y1: number, y0 = -3) => out.push({ x: it.x + u * c + v * s, z: it.z - u * s + v * c, r, hw, hd, c, s, y0: it.y + y0, y1: it.y + y1 }), box = (u: number, v: number, W: number, D: number, y1: number) => add(u, v, 0, W / 2, D / 2, y1), post = (u: number, v: number, r: number, y1: number) => add(u, v, r, 0, 0, y1);
+  switch (it.k) {
+    case 'house': box(0, 1.05, w, d + 2.1, h); break;
+    case 'school': box(0, 0, w, d, h); for (let i = 0; i < 7; i++) post(-w / 2 + 1 + i * ((w - 2) / 6), d / 2 + 2, 0.2, 3); post(-w / 2 - 3, d / 2 + 4, 0.1, 9); break;
+    case 'factory': box(0, 0, w, d, h); post(-w / 2 - 6, 0, 4, 9); break;
+    case 'boxes': for (let i = 0; i < Math.floor(w / 12.6); i++) for (let j = 0; j < Math.floor(d / 2.7); j++) { const n = Math.floor(hash2(i + it.x, j + it.z) * 4); if (n) box(-w / 2 + 6.3 + i * 12.6, -d / 2 + 1.35 + j * 2.7, 12.1, 2.4, n * 2.6); } break;
+    case 'fuel': for (const x of [-w / 3, w / 3]) { box(x, 0, 0.6, 0.6, 5); box(x, 2, 1, 0.7, 1.9); box(x, -2, 1, 0.7, 1.9); } box(0, -d / 2 - 3.5, 12, 5, 4); box(w / 2 + 2, d / 2, 0.4, 0.4, 8); break;
+    case 'festival': box(0, 0, w + 1.5, d, h); for (const x of [-34, 34]) box(x, -2, 7, 7, 2.4); for (let i = 0; i < 9; i++) { const x = -48 + i * 12; if (Math.abs(x) >= 26) post(x, 6, 0.1, 7); } break;
+    case 'lighthouse': post(0, 0, 3, h); break;
+    case 'billboard': for (const x of [-w / 3, w / 3]) post(x, 0, 0.16, h); break;
+    case 'gantry': for (const x of [-w / 2, w / 2]) post(x, 0, 0.2, h); break;
+    case 'chai': box(0, -0.4, w, d - 1, 1.1); for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) post(x, d / 2, 0.08, 2.6); box(w * 0.8, d / 2, 2, 0.5, 0.5); break;
+    case 'boat': box(0, 0.6, 2.1, 7, 1.3); break;
+    case 'hay': post(0, 0, 2.15, 3); break;
+    case 'pumphouse': box(0, 0, 3, 3, 2.4); post(4, 0, 1.6, 0.7); break;
+    case 'watertower': for (const x of [-3, 3]) for (const z of [-3, 3]) box(x, z, 0.6, 0.6, 15); break;
+    case 'turbine': post(0, 0, 1.6, h); break;
+    case 'pylon': box(0, 0, 4.9, 4.9, h); break;
+    case 'temple': box(0, 0, 10, 10, h); break;
+    case 'mast': box(0, 0, 1.1, 1.1, h); break;
+    case 'monument': post(0, 0, 8.9, 0.9); add(0, 0, 4, 0, 0, h, 0.9); break;
+    case 'signal': post(0, 0, 0.16, h); break;
+    case 'lamp': post(0, 0, 0.13, h); break;
+    case 'curve': post(0, 0, 0.06, 1.3); break;
+    case 'busstop': box(0, -0.9, w, 0.12, 2.4); box(0, -0.5, w - 1, 0.4, 0.5); break;
+    case 'cart': box(0, 0, w, d, 1.2); break;
+    default: box(0, 0, w, d, h);
+  }
+  return out;
+}
 
 export class Scenery {
   private bins = new Map<number, Item[]>();
@@ -44,10 +79,7 @@ export class Scenery {
     const push = <T,>(m: Map<number, T[]>, key: number, v: T) => { const l = m.get(key); l ? l.push(v) : m.set(key, [v]); };
     push(this.bins, Scenery.key(Math.floor(x / 256), Math.floor(z / 256)), it); this.count++;
     const R = Math.hypot(w, d) / 2;
-    if (solid) {
-      const c: Collider = solid === 1 ? { x, z, r: 0, hw: w / 2, hd: d / 2, c: Math.cos(a), s: Math.sin(a), y0: base - 4, y1: base + h } : { x, z, r: solid, hw: 0, hd: 0, c: 1, s: 0, y0: base - 2, y1: base + h };
-      for (let i = Math.floor((x - R) / 256); i <= Math.floor((x + R) / 256); i++) for (let j = Math.floor((z - R) / 256); j <= Math.floor((z + R) / 256); j++) push(this.solidBins, Scenery.key(i, j), c);
-    }
+    if (solid || SOLID_ANYWAY.has(k)) for (const c of shapes(it)) { const q = c.r || Math.hypot(c.hw, c.hd); for (let i = Math.floor((c.x - q) / 256); i <= Math.floor((c.x + q) / 256); i++) for (let j = Math.floor((c.z - q) / 256); j <= Math.floor((c.z + q) / 256); j++) push(this.solidBins, Scenery.key(i, j), c); }
     if (w > 2) for (let i = Math.floor((x - R) / 64); i <= Math.floor((x + R) / 64); i++) for (let j = Math.floor((z - R) / 64); j <= Math.floor((z + R) / 64); j++) push(this.grid, Scenery.key(i, j), it);
     return it;
   }
@@ -74,7 +106,7 @@ export class Scenery {
     }
     // outskirts along the approach roads
     for (const e of this.w.net.edges) if (e.type === 'city' && /West|East/.test(e.name)) for (let s = 60; s < e.len - 60; s += 32) for (const side of [-1, 1]) this.along(e, s, side, 16, 'shops', 22, 15, 7 + (hash2(s, e.i) > 0.5 ? 3.5 : 0));
-    for (const n of Object.values(this.w.net.nodes)) if (n.lights) for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2, x = n.x + Math.cos(a + 0.79) * 13.4, z = n.z + Math.sin(a + 0.79) * 13.4; this.add('signal', x, z, -a, 0.5, 0.5, 6, 0.16, false, q, n.y); }
+    for (const n of Object.values(this.w.net.nodes)) if (n.lights) for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2, x = n.x + Math.cos(a + 0.785) * 16.2, z = n.z + Math.sin(a + 0.785) * 16.2; /* set back on the corner of the pavement */ this.add('signal', x, z, -a, 0.5, 0.5, 6, 0.16, false, q, n.y); }
     for (const n of Object.values(this.w.net.nodes)) if (n.round) this.add('monument', n.x, n.z, 0, 15, 15, 24, 8.8, true, 0, n.y);
     this.add('festival', FESTIVAL.x, FESTIVAL.z + 60, 0, 46, 16, 15, 1, true);
   }
@@ -224,7 +256,7 @@ export class Scenery {
       if (e.type === 'ghat') { // painted parapet stones
         const c = i % 2 ? C.white : C.yellow, a = o - 0.2, b = o + 0.2; strip(a, 0.72, a, -0.6, c); strip(b, -1.2, b, 0.72, c); strip(b, 0.72, a, 0.72, c);
       } else { strip(o, 0.45, o, 0.8, C.steel); strip(o, 0.8, o, 0.45, C.steel); g.at(e.x[i] - e.tz[i] * o, e.y[i], e.z[i] + e.tx[i] * o); g.box(0, -0.8, 0, 0.12, 1.5, 0.12, C.steel); g.at(0, 0, 0); } }
-    if (e.type === 'city') { const near = Math.min(e.s[i], e.len - e.s[j]); if (near > 10) for (const s of [-1, 1]) { const a = hw * s, b = (hw + 3.2) * s; if (s > 0) { strip(b, 0.16, a, 0.16, C.concrete, 8, 2, 1); strip(a, 0.16, a, -0.05, i % 2 ? C.yellow : C.black); } else { strip(a, 0.16, b, 0.16, C.concrete, 8, 2, 1); strip(a, -0.05, a, 0.16, i % 2 ? C.yellow : C.black); } } }
+    if (e.type === 'city') { const near = Math.min(e.s[i], e.len - e.s[j]); if (near > 10) for (const s of [-1, 1]) { const a = hw * s, b = (hw + PAVE) * s; if (s > 0) { strip(b, KERB, a, KERB, C.concrete, 8, 2, 1); strip(a, KERB, a, -0.05, i % 2 ? C.yellow : C.black); } else { strip(a, KERB, b, KERB, C.concrete, 8, 2, 1); strip(a, -0.05, a, KERB, i % 2 ? C.yellow : C.black); } } }
     void smooth;
   }
 }

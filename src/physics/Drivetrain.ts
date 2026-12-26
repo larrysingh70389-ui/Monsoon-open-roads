@@ -2,7 +2,7 @@ import { clamp } from '../core/math';
 import type { VehicleConfig } from '../vehicles/VehicleDatabase';
 
 export class Drivetrain {
-  rpm = 900; gear = 1; shiftT = 0; ratios: number[] = []; idle = 900; load = 0; shiftTime: number; justShifted = 0; private hold = 0;
+  rpm = 900; gear = 1; shiftT = 0; ratios: number[] = []; idle = 900; load = 0; shiftTime: number; justShifted = 0; /** Counts real gear changes, and the direction of the last one. Sound listens to this, not to the buttons. */ changes = 0; lastDir = 0; private hold = 0;
   constructor(public c: VehicleConfig) {
     this.shiftTime = (c as any).shift ?? 0.26;
     // geometric spread between a launch gear and a top gear that reaches vmax at the red line
@@ -29,5 +29,7 @@ export class Drivetrain {
     const drive = over ? 0 : this.torqueAt(this.rpm) * throttle, brake = (1 - throttle) * (12 + c.nm * 0.13 * (this.rpm / c.redline)) * Math.min(1, wr / 1400);
     return (drive * 0.9 - brake) * r;
   }
-  shift(d: number) { const g = clamp(this.gear + d, -1, this.c.gears); if (g === this.gear || (g === 0 && false)) return false; this.gear = g; this.shiftT = this.shiftTime * (d > 0 ? 1 : 0.7); this.hold = this.shiftT + 0.28; this.justShifted = 0.2; return true; }
+  /** Automatic selection of forward or reverse, at walking pace. */
+  select(g: number) { if (g === this.gear) return; this.gear = g; this.changes++; this.lastDir = 0; this.shiftT = 0.12; this.hold = 0.3; }
+  shift(d: number) { const g = clamp(this.gear + d, -1, this.c.gears); if (g === this.gear || (g === 0 && false)) return false; this.gear = g; this.changes++; this.lastDir = d; this.shiftT = this.shiftTime * (d > 0 ? 1 : 0.7); this.hold = this.shiftT + 0.28; this.justShifted = 0.2; return true; }
 }

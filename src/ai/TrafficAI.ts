@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import type { Effects } from '../rendering/Effects';
+import { Body, Box, IMMOVABLE, box, boxBox, boxCollider, contact, respond } from '../physics/Collision';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import { VEHICLES } from '../vehicles/VehicleDatabase';
 import { bus, lorry, mergedCar, rickshaw } from '../vehicles/VehicleFactory';
 import { Edge, ROAD } from '../world/RoadGenerator';
-import type { WorldData } from '../world/WorldData';
+import { type WorldData, newGround } from '../world/WorldData';
 
 interface Kind { name: string; L: number; W: number; mass: number; v: number; weight: number; colors: number[]; lamp: [number, number, number]; tail: number }
 const KINDS: Kind[] = [
@@ -43,7 +44,7 @@ export class TrafficAI {
     this.clock += dt; const P = player.p, want = this.enabled ? Math.round(this.max * this.density * scale) : 0; this.active = 0; const counts = this.counts.fill(0); let n = 0;
     for (const c of this.cars) {
       n++; if (c.on) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 480 || (n > want && d > 60) || (c.hit > 5 && d > 40) || c.hit > 8) c.on = false; } if (!c.on) { if (n <= want && Math.random() < 0.12) this.spawn(c, P.x, P.z, player.v.x, player.v.z, this.clock < 2); if (!c.on) continue; } this.active++; const K = KINDS[c.k];
-      if (c.hit > 0) { c.hit += dt; const f = Math.exp(-1.5 * dt); c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= f; c.vz *= f; c.yaw += c.w * dt; c.w *= f; c.brake = true; }
+      if (c.hit > 0) { c.hit += dt; const f = Math.exp(-1.5 * dt); c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= f; c.vz *= f; c.yaw += c.w * dt; c.w *= f; c.brake = true; this.wreck(c, K, dt); }
       else {
         let gap = 999; const fx0 = Math.sin(c.yaw), fz0 = Math.cos(c.yaw); const see = (x: number, y: number, z: number, L: number) => { const dx = x - c.x, dz = z - c.z, a = dx * fx0 + dz * fz0, b = dx * fz0 - dz * fx0; if (a > 0 && a < 46 && Math.abs(b) < 1.9 && Math.abs(y - c.y) < 3) gap = Math.min(gap, a - (K.L + L) / 2); };
         for (const o of this.cars) if (o.on && o !== c) see(o.x, o.y, o.z, KINDS[o.k].L); for (const s of solids) see(s.p.x, s.p.y - 0.5, s.p.z, s.c.L);
@@ -53,12 +54,23 @@ export class TrafficAI {
         else { c.s += step; if (c.s > c.e.len - nd.r - 3) { if (!c.next) this.choose(c); const nx = c.next!, R = ROAD[nx.e.type], nl = R.lanes > 1 ? 6 : R.lane, a = this.lane(c.e, c.f, c.s, c.lane), b = this.lane(nx.e, nx.f, nd.r + 3, nl); c.turn = [[a.x, a.z], ...this.w.net.junction(nd, a.x, a.z, a.dx, a.dz, b.x, b.z, b.dx, b.dz), [b.x, b.z]]; c.ti = 0; c.tp = 0; c.ty = nd.y; } else { const p = this.lane(c.e, c.f, c.s, c.lane, this.spot); c.x = p.x; c.y = p.y; c.z = p.z; c.yaw += wrapAngle(Math.atan2(p.dx, p.dz) - c.yaw) * Math.min(1, dt * 8); c.pitch = -Math.atan(p.sl); } }
       }
       // contact with physics cars
-      for (const s of solids) { const dx = s.p.x - c.x, dz = s.p.z - c.z; if (dx * dx + dz * dz > (K.L + s.c.L) ** 2 / 4 + 4 || Math.abs(s.p.y - c.y) > 2.6) continue; const f = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) }, ra = s.c.W / 2, rb = K.W / 2, nb = Math.max(1, Math.round((K.L - K.W) / K.W)); for (let i = -1; i <= 1; i++) for (let j = 0; j <= nb; j++) { const oa = i * (s.c.L / 2 - ra), ob = (j / nb - 0.5) * (K.L - K.W), ax = s.R[6] * oa, az = s.R[8] * oa, X = s.p.x + ax - c.x - f.x * ob, Z = s.p.z + az - c.z - f.z * ob, d = Math.hypot(X, Z) || 0.01, ov = ra + rb - d; if (ov <= 0) continue; const nx = X / d, nz = Z / d; if (!c.hit) { c.vx = f.x * c.v; c.vz = f.z * c.v; } const J = s.push(ax - nx * ra, 0, az - nz * ra, nx, 0, nz, 0.15, 0.2, { x: c.vx, y: 0, z: c.vz }, 1 / K.mass); s.p.x += nx * ov; s.p.z += nz * ov; if (J) { c.vx -= (nx * J) / K.mass; c.vz -= (nz * J) / K.mass; c.w += ((ob * (f.z * nx - f.x * nz)) * J) / (K.mass * K.L * K.L) * -4; if (J / K.mass > 1.2) c.hit = Math.max(c.hit, 0.001); } } if (s === player && !c.near) c.near = false; }
+      for (const s of solids) { const dx = s.p.x - c.x, dz = s.p.z - c.z, far = (K.L + s.c.L) / 2 + 1; if (dx * dx + dz * dz > far * far || Math.abs(s.p.y - s.c.cg - c.y) > 2) continue; if (!boxBox(s.outline(), this.outline(c, K, this.bA), (s.v.x - (c.hit ? c.vx : Math.sin(c.yaw) * c.v)) * dt, (s.v.z - (c.hit ? c.vz : Math.cos(c.yaw) * c.v)) * dt, s.contact)) continue;
+        const o = this.body(c, K, this.oA), k = K.mass / (K.mass + s.c.mass), J = s.settle(o, 0.15, 0.22, k), C = s.contact; c.x -= C.nx * C.depth * (1 - k); c.z -= C.nz * C.depth * (1 - k); if (J / K.mass > 1 || c.hit) { c.vx = o.vx; c.vz = o.vz; c.w = clamp(o.w, -5, 5); c.hit = Math.max(c.hit, 0.001); } else c.v = Math.max(0, Math.min(c.v, o.vx * Math.sin(c.yaw) + o.vz * Math.cos(c.yaw))); }
       if (!c.hit && !c.near) { const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz); if (d < K.W / 2 + 2.3 && player.speed > 22 && Math.abs(P.y - c.y) < 2) { c.near = true; this.onNearMiss(); } } else if (c.near && Math.hypot(P.x - c.x, P.z - c.z) > 20) c.near = false;
       const im = this.mesh[c.k], ix = counts[c.k]++; this.q.setFromEuler(this.eu.set(c.pitch, c.yaw, 0)); this.m.compose(this.ps.set(c.x, c.y, c.z), this.q, this.one); im.setMatrixAt(ix, this.m); im.setColorAt(ix, this.col.setHex(c.c));
       if (Math.hypot(c.x - P.x, c.z - P.z) < 130) fx.blob(c.x, c.y, c.z, c.yaw, c.pitch, K.W, K.L); const fxx = Math.sin(c.yaw), fzz = Math.cos(c.yaw), [lx, ly, lz] = K.lamp; if (night > 0.25) for (const s of lx ? [-1, 1] : [0]) fx.halo(c.x + fxx * lz + fzz * lx * s, c.y + ly, c.z + fzz * lz - fxx * lx * s, 0.9 * night, 0.8 * night, 0.55 * night, 1.1); if (c.brake || night > 0.25) { const b = c.brake ? 0.8 : 0.3; for (const s of [-1, 1]) fx.halo(c.x + fxx * K.tail + fzz * lx * s, c.y + ly + 0.1, c.z + fzz * K.tail - fxx * lx * s, b, b * 0.06, 0.02, c.brake ? 0.8 : 0.5); }
     }
     this.mesh.forEach((im, i) => { im.count = counts[i]; im.visible = counts[i] > 0; if (counts[i]) { for (const [a, k] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, counts[i] * k); a.needsUpdate = true; } } });
+  }
+  private bA = box(); private bB = box(); private oA: Body = { x: 0, z: 0, vx: 0, vz: 0, w: 0, im: 0, iI: 0 }; private oB: Body = { x: 0, z: 0, vx: 0, vz: 0, w: 0, im: 0, iI: 0 }; private con = contact(); private g = newGround();
+  private outline(c: Car, K: Kind, o: Box) { const s = Math.sin(c.yaw), q = Math.cos(c.yaw); o.x = c.x; o.z = c.z; o.fx = s; o.fz = q; o.lx = q; o.lz = -s; o.hw = K.W / 2; o.hl = K.L / 2; return o; }
+  private body(c: Car, K: Kind, o: Body) { o.x = c.x; o.z = c.z; o.vx = c.hit ? c.vx : Math.sin(c.yaw) * c.v; o.vz = c.hit ? c.vz : Math.cos(c.yaw) * c.v; o.w = c.hit ? c.w : 0; o.im = 1 / K.mass; o.iI = 12 / (K.mass * (K.L * K.L + K.W * K.W)); return o; }
+  /** A vehicle knocked off its lane slides on the real ground, and stops at walls, posts and other traffic instead of passing through them. */
+  private wreck(c: Car, K: Kind, dt: number) {
+    const g = this.w.groundAt(c.x, c.z, c.y + 0.4, this.g); c.y += (g.y - c.y) * Math.min(1, dt * 12); c.pitch += (-Math.asin(clamp(g.nx * Math.sin(c.yaw) + g.nz * Math.cos(c.yaw), -0.5, 0.5)) * -1 - c.pitch) * Math.min(1, dt * 6); if (Math.abs(c.vx) + Math.abs(c.vz) + Math.abs(c.w) < 0.05) return;
+    const A = this.outline(c, K, this.bA), C = this.con, r = Math.hypot(A.hw, A.hl), done = (o: Body) => { c.vx = o.vx; c.vz = o.vz; c.w = clamp(o.w, -5, 5); };
+    this.w.forSolids(c.x, c.z, r, s => { if (c.y > s.y1 || c.y + 1.5 < s.y0 || !boxCollider(A, s, c.vx * dt, c.vz * dt, C)) return; const o = this.body(c, K, this.oA); IMMOVABLE.x = s.x; IMMOVABLE.z = s.z; respond(o, IMMOVABLE, C, 0.15, 0.3); done(o); A.x = c.x += C.nx * C.depth; A.z = c.z += C.nz * C.depth; });
+    for (const n of this.cars) { if (!n.on || n === c) continue; const N = KINDS[n.k], far = r + N.L / 2 + 1; if (Math.abs(n.x - c.x) > far || Math.abs(n.z - c.z) > far || Math.abs(n.y - c.y) > 2 || !boxBox(A, this.outline(n, N, this.bB), c.vx * dt, c.vz * dt, C)) continue; const o = this.body(c, K, this.oA), q = this.body(n, N, this.oB), J = respond(o, q, C, 0.15, 0.25), k = N.mass / (N.mass + K.mass); done(o); A.x = c.x += C.nx * C.depth * k; A.z = c.z += C.nz * C.depth * k; n.x -= C.nx * C.depth * (1 - k); n.z -= C.nz * C.depth * (1 - k); if (J / N.mass > 0.8 || n.hit) { n.vx = q.vx; n.vz = q.vz; n.w = clamp(q.w, -5, 5); n.hit = Math.max(n.hit, 0.001); } }
   }
   clear() { for (const c of this.cars) c.on = false; this.clock = 0; }
 }

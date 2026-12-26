@@ -30,3 +30,7 @@ export class Route {
   nearest(x: number, z: number, hint = -1, span = 14) { let b = 0, m = Infinity; const lo = hint < 0 ? 0 : hint - span, hi = hint < 0 ? this.n - 1 : hint + span; for (let q = lo; q <= hi; q++) { const i = this.i(q), d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < m) { m = d; b = i; } } return { i: b, d: Math.sqrt(m) }; }
   dir(i: number) { const a = this.i(i), b = this.i(i + 1), p = a === b ? this.i(i - 1) : a, dx = this.x[b] - this.x[p], dz = this.z[b] - this.z[p], l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; }
 }
+/** The next clear left or right within 320 m: how far, and which way (left is -1). Gentle bends are not worth saying. */
+export function nextTurn(r: Route, i: number): { d: number; dir: number } | null {
+  for (let j = i + 1; j < i + 64; j++) { if (!r.loop && j > r.n - 4) return null; const a = r.dir(r.i(j - 3)), b = r.dir(r.i(j + 4)), cross = a.x * b.z - a.z * b.x; if (Math.abs(cross) < 0.62 && a.x * b.x + a.z * b.z > 0) continue; return { d: Math.max(0, (j - i) * Route.STEP), dir: cross > 0 ? 1 : -1 }; } return null;
+}
