@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2021", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true, "noEmit": true,
+    "skipLibCheck": true, "allowJs": false, "types": [],
+    "paths": { "three": ["./src/three.d.ts"], "three/addons/*": ["./src/addons.d.ts"] }
+  },
+  "include": ["src"]
+}

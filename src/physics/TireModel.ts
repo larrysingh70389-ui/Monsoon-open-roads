@@ -1,0 +1,10 @@
+import { SURFACE } from '../world/WorldData';
+/** Slip at which grip peaks. */
+export const PEAK_KAPPA = 0.12, PEAK_ALPHA = 0.15;
+const B = Math.tan(Math.PI / 3); // puts the peak of sin(1.5 atan(B s)) at s = 1
+/** Normalised friction curve: rises to 1 at s = 1, then falls away towards about 0.72 when sliding. */
+export const slipCurve = (s: number) => Math.sin(1.5 * Math.atan(B * s));
+/** Friction multiplier for a surface; wet is 0..1. Cars with off-road tyres pass dirt > 1. */
+export function surfaceGrip(surf: number, wet: number, dirt = 1) { const s = SURFACE[surf]; return s.grip * (1 + (s.wet - 1) * wet) * (surf ? Math.min(dirt, 1.02 / s.grip) : 1); }
+/** Peak friction coefficient falls slightly as a tyre is loaded beyond its share. */
+export const loadFactor = (N: number, N0: number) => 1.06 - 0.06 * Math.min(N / N0, 3);

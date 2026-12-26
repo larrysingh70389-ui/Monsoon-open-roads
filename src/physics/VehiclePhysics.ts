@@ -1,0 +1,156 @@
+import { clamp, lerp } from '../core/math';
+import type { VehicleConfig } from '../vehicles/VehicleDatabase';
+import { SURFACE, WorldData, newGround } from '../world/WorldData';
+import { Drivetrain } from './Drivetrain';
+import { PEAK_ALPHA, PEAK_KAPPA, loadFactor, slipCurve, surfaceGrip } from './TireModel';
+
+export interface Controls { throttle: number; brake: number; steer: number; hand: number }
+export interface Assists { abs: boolean; tc: number; esc: number; steer: number; manual: boolean }
+export const DEFAULT_ASSISTS: Assists = { abs: true, tc: 0.7, esc: 0.55, steer: 0.6, manual: false };
+export interface Wheel { x: number; z: number; w: number; spin: number; comp: number; load: number; slip: number; kappa: number; alpha: number; steer: number; surf: number; hit: boolean; cx: number; cy: number; cz: number }
+const G = 9.81;
+
+/**
+ * Six-degree-of-freedom car body on four raycast struts. Local axes: +z forward, +y up, +x left.
+ * Runs at a fixed step chosen by the caller; nothing here depends on frame rate.
+ */
+export class VehiclePhysics {
+  p = { x: 0, y: 0, z: 0 }; q = { x: 0, y: 0, z: 0, w: 1 }; v = { x: 0, y: 0, z: 0 }; w = { x: 0, y: 0, z: 0 };
+  prev = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+  R = new Float64Array(9); // columns: left, up, forward
+  wheels: Wheel[] = []; drive: Drivetrain; steerPos = 0; speed = 0; fwdSpeed = 0; airborne = 0; impact = 0; scrape = 0; onRoad = true; drift = 0; ax = 0; ay = 0; braking = false; reversing = false;
+  assists: Assists = { ...DEFAULT_ASSISTS }; wet = 0; gripScale = 1; powerScale = 1; upsideT = 0;
+  private I = { x: 0, y: 0, z: 0 }; private k: number[] = []; private d: number[] = []; private rest: number; private hy: number; private g = newGround(); private pv = 0; private pl = 0;
+
+  constructor(public c: VehicleConfig, public world: WorldData) {
+    this.drive = new Drivetrain(c); const m = c.mass, H = 1.2;
+    this.I = { x: (m * (c.L * c.L + H * H)) / 12.5, y: (m * (c.L * c.L + c.W * c.W)) / 12.5, z: (m * (c.W * c.W + H * H)) / 11 };
+    const a = c.wb * (1 - c.front), b = c.wb * c.front; // CG to front and rear axle
+    for (const [x, z] of [[1, a], [-1, a], [1, -b], [-1, -b]]) this.wheels.push({ x: (x * c.track) / 2, z, w: 0, spin: 0, comp: 0, load: 0, slip: 0, kappa: 0, alpha: 0, steer: 0, surf: 0, hit: false, cx: 0, cy: 0, cz: 0 });
+    const sag = G / (2 * Math.PI * c.hz) ** 2;
+    for (let i = 0; i < 4; i++) { const ms = (m / 2) * (i < 2 ? c.front : 1 - c.front), k = ms * (2 * Math.PI * c.hz) ** 2; this.k.push(k); this.d.push(2 * c.damp * Math.sqrt(k * ms)); }
+    // strut top sits so that the static ride height puts the CG at c.cg
+    this.rest = c.travel; this.hy = c.wheelR + this.rest - sag - c.cg;
+  }
+  place(x: number, y: number, z: number, yaw: number) {
+    this.p = { x, y: y + this.c.cg + 0.05, z }; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; this.v = { x: 0, y: 0, z: 0 }; this.w = { x: 0, y: 0, z: 0 }; this.steerPos = 0; this.upsideT = 0; this.drive.gear = 1; this.drive.shiftT = 0; this.drive.rpm = 900;
+    // lie along the slope
+    this.rot(); const g = this.world.groundAt(x, z, y, this.g), f = this.R, pitch = -Math.asin(clamp(-(g.nx * f[6] + g.nz * f[8]) / 1, -0.5, 0.5)); const s = Math.sin(pitch / 2), c = Math.cos(pitch / 2), q = this.q; this.q = { x: q.w * s, y: q.y * c, z: -q.y * s, w: q.w * c };
+    for (const w of this.wheels) { w.w = 0; w.comp = 0; } this.rot(); this.save(); this.speed = this.fwdSpeed = 0; this.pv = this.pl = 0;
+  }
+  save() { const { p, q, prev } = this; prev.x = p.x; prev.y = p.y; prev.z = p.z; prev.qx = q.x; prev.qy = q.y; prev.qz = q.z; prev.qw = q.w; }
+  rot() { const { x, y, z, w } = this.q, R = this.R; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y + z * w); R[2] = 2 * (x * z - y * w); R[3] = 2 * (x * y - z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z + x * w); R[6] = 2 * (x * z + y * w); R[7] = 2 * (y * z - x * w); R[8] = 1 - 2 * (x * x + y * y); }
+  get yaw() { return Math.atan2(this.R[6], this.R[8]); }
+
+  step(dt: number, inp: Controls) {
+    this.save(); this.rot(); const { p, v, w, R, c, wheels, drive, assists: as } = this, m = c.mass;
+    const lx = R[0], ly = R[1], lz = R[2], ux = R[3], uy = R[4], uz = R[5], fx = R[6], fy = R[7], fz = R[8];
+    const vf = v.x * fx + v.y * fy + v.z * fz, vl = v.x * lx + v.y * ly + v.z * lz, av = Math.abs(vf); this.fwdSpeed = vf; this.speed = Math.hypot(v.x, v.y, v.z);
+
+    // pedals: holding the brake at rest selects reverse in automatic
+    let thr = clamp(inp.throttle, 0, 1), brk = clamp(inp.brake, 0, 1);
+    if (!as.manual) { if (drive.gear > 0 && brk > 0.1 && vf < 0.8 && thr < 0.1) { drive.gear = -1; } else if (drive.gear < 0 && thr > 0.1 && vf > -0.8) { drive.gear = 1; } if (drive.gear < 0) { const t = thr; thr = brk; brk = t; if (vf < -11) thr = 0; } }
+    this.reversing = drive.gear < 0; this.braking = brk > 0.05;
+
+    // steering: lock shrinks with speed so full input asks for roughly the grip available
+    const want = -clamp(inp.steer, -1, 1), slipA = av > 4 ? Math.atan2(vl, av) : 0, drifting = clamp((Math.abs(slipA) - 0.12) / 0.2, 0, 1), mu = c.grip * (1 - 0.22 * this.wet) * this.gripScale;
+    const gripLock = Math.atan((c.wb * mu * G * 1.05) / Math.max(av * av, 1)) + PEAK_ALPHA * 0.95, lock = Math.min((c.lock * Math.PI) / 180, lerp((c.lock * Math.PI) / 180, gripLock, as.steer > 0.01 ? 1 : 0.55)) * 1;
+    let tgt = want * lock * c.steer; if (as.steer > 0) tgt += clamp(slipA * as.steer * (0.35 + 0.65 * drifting) * (vf > 0 ? 1 : 0), -0.6, 0.6); // self-aligning counter-steer
+    const maxL = (c.lock * Math.PI) / 180, rate = (want === 0 ? 7 : 5.2) * dt * (0.55 + 0.45 * Math.min(1, 14 / (av + 1))) ; this.steerPos = clamp(this.steerPos + clamp(tgt - this.steerPos, -rate, rate), -maxL, maxL);
+
+    // powertrain
+    const F = c.drive === 'FWD' ? 1 : c.drive === 'RWD' ? 0 : c.split, dw = F * (wheels[0].w + wheels[1].w) * 0.5 + (1 - F) * (wheels[2].w + wheels[3].w) * 0.5;
+    let ds = 0; for (let i = 0; i < 4; i++) if (i < 2 ? F > 0 : F < 1) ds = Math.max(ds, wheels[i].hit ? wheels[i].kappa * Math.sign(vf || 1) : 0.0);
+    if (as.tc > 0 && drive.gear > 0) thr *= 1 - as.tc * clamp((ds - PEAK_KAPPA * (1.15 + drifting * 1.5)) / 0.16, 0, 0.94);
+    const T = drive.update(dt, dw, thr, ds, as.manual) * this.powerScale;
+
+    let Fx = 0, Fy = -m * G, Fz = 0, Tx = 0, Ty = 0, Tz = 0, ground = 0, load = 0; const N0 = (m * G) / 4; let road = 0;
+    const biasF = (c as any).bias ?? 0.6, Bmax = m * G * c.brake * c.wheelR * 1.25;
+    for (let i = 0; i < 4; i++) {
+      const W = wheels[i], hx = lx * W.x + ux * this.hy + fx * W.z, hyy = ly * W.x + uy * this.hy + fy * W.z, hz = lz * W.x + uz * this.hy + fz * W.z, ox = p.x + hx, oy = p.y + hyy, oz = p.z + hz, reach = this.rest + c.wheelR;
+      const sx = ox - ux * reach, sz = oz - uz * reach, g = this.world.groundAt(sx, sz, oy - uy * reach * 0.6, this.g), un = ux * g.nx + uy * g.ny + uz * g.nz; const S = SURFACE[g.surf];
+      let gy = g.y; if (S.rough) gy += S.rough * (Math.sin(sx * 2.1 + sz * 0.7) * Math.sin(sz * 1.7 - sx * 0.5) + 0.6 * Math.sin(sx * 5.3) * Math.sin(sz * 4.9));
+      const t = un > 0.2 ? ((ox - sx) * g.nx + (oy - gy) * g.ny + (oz - sz) * g.nz) / un : 99, comp = reach - t;
+      W.steer = i < 2 ? this.steerPos * (1 + 0.1 * Math.sign(this.steerPos) * (i ? -1 : 1)) : 0; W.surf = g.surf;
+      const wt = T * (i < 2 ? F : 1 - F) * 0.5; W.hit = comp > 0;
+      const other = wheels[i ^ 1], lsd = (i < 2 ? F > 0 : F < 1) ? clamp((other.w - W.w) * c.lsd * 60, -Math.abs(wt) * 0.7 - 60, Math.abs(wt) * 0.7 + 60) : 0;
+      let bt = brk * Bmax * (i < 2 ? biasF : 1 - biasF) * 0.5; if (i > 1) bt += inp.hand * m * G * 0.55 * c.wheelR;
+      if (!W.hit) { W.comp = Math.max(0, W.comp - dt * 2); W.load = 0; W.slip = 0; W.kappa = 0; W.w += (dt * (wt + lsd)) / 1.6; W.w -= clamp(W.w, -(bt * dt) / 1.6, (bt * dt) / 1.6); W.w = clamp(W.w, -400, 400); W.spin += W.w * dt; W.cx = ox - ux * reach; W.cy = oy - uy * reach; W.cz = oz - uz * reach; continue; }
+      ground++; if (g.surf === 0) road++;
+      const ccx = ox - ux * t, ccy = oy - uy * t, ccz = oz - uz * t, rx = ccx - p.x, ry = ccy - p.y, rz = ccz - p.z; W.cx = ccx; W.cy = ccy; W.cz = ccz;
+      const vx = v.x + w.y * rz - w.z * ry, vy = v.y + w.z * rx - w.x * rz, vz = v.z + w.x * ry - w.y * rx, vn = vx * g.nx + vy * g.ny + vz * g.nz;
+      const cc = Math.min(comp, this.rest), roll = (Math.max(W.comp, 0) - Math.max(other.comp, 0)) * this.k[i] * 0.35; W.comp = cc;
+      let N = this.k[i] * cc + roll - this.d[i] * vn * (vn > 0 ? 1.15 : 0.9); if (comp > this.rest) N += this.k[i] * 5 * (comp - this.rest); N = clamp(N, 0, N0 * 7);
+      // tyre frame on the contact plane
+      const cs = Math.cos(W.steer), sn = Math.sin(W.steer); let ax = fx * cs + lx * sn, ay = fy * cs + ly * sn, az = fz * cs + lz * sn; const an = ax * g.nx + ay * g.ny + az * g.nz; ax -= an * g.nx; ay -= an * g.ny; az -= an * g.nz; const al = 1 / Math.hypot(ax, ay, az); ax *= al; ay *= al; az *= al;
+      const bx = g.ny * az - g.nz * ay, by = g.nz * ax - g.nx * az, bz = g.nx * ay - g.ny * ax; // left
+      const vlon = vx * ax + vy * ay + vz * az, vlat = vx * bx + vy * by + vz * bz, ref = Math.max(Math.abs(vlon), 3.2);
+      const muW = c.grip * (i > 1 ? c.gripR * (1 - 0.42 * inp.hand) : 1) * surfaceGrip(g.surf, this.wet, c.dirt) * loadFactor(N, N0) * this.gripScale, D = muW * N;
+      const alpha = Math.atan(vlat / ref); let kap = (W.w * c.wheelR - vlon) / ref; W.alpha = alpha;
+      if (as.abs && inp.hand < 0.1 && bt > 0 && av > 3) bt *= 1 - clamp((-kap * Math.sign(vlon) - PEAK_KAPPA * 0.85) / 0.05, 0, 0.93);
+      // implicit wheel-speed update: stable for any stiffness and step size
+      const Iw = 1.25 + (i < 2 ? F : 1 - F) * 0.9, sA = alpha / PEAK_ALPHA, stiff = (D * 1.5 * Math.sqrt(3)) / PEAK_KAPPA / ref; const lon = (k: number) => { const sk = k / PEAK_KAPPA, s = Math.hypot(sk, sA); return s < 1e-4 ? 0 : (D * slipCurve(s) * sk) / s; };
+      const den = Iw + dt * c.wheelR * c.wheelR * stiff; let nw = W.w + (dt * (wt + lsd - lon(kap) * c.wheelR)) / den; const bd = (dt * bt) / den; const still = 0; nw = Math.abs(nw - still) <= bd ? still : nw - Math.sign(nw) * bd; W.w = clamp(nw, -400, 400); W.spin += W.w * dt;
+      kap = clamp((W.w * c.wheelR - vlon) / ref, -4, 4); W.kappa = kap; const sk = kap / PEAK_KAPPA, s = Math.hypot(sk, sA); W.slip = s;
+      const k2 = s < 1e-4 ? 0 : (D * slipCurve(s)) / s; let fl = k2 * sk, fs = -k2 * sA; const msh = m * 0.25, ls = (Math.abs(vlat) * msh) / dt * 0.5; fs = clamp(fs, -ls, ls); if (Math.abs(vlon) < 1.2) { const q = (Math.abs(vlon) * msh) / dt * 0.6 + Math.abs(wt) / c.wheelR + (bt > 0 ? 0 : 40); fl = clamp(fl, -q, q); }
+      fl -= Math.sign(vlon) * Math.min(N * S.drag * (g.surf ? 1 / c.dirt : 1), (Math.abs(vlon) * msh) / dt * 0.3);
+      const X = g.nx * N + ax * fl + bx * fs, Y = g.ny * N + ay * fl + by * fs, Z = g.nz * N + az * fl + bz * fs; Fx += X; Fy += Y; Fz += Z;
+      // apply slightly above the contact patch: tames roll without hiding weight transfer
+      const lift = c.cg * 0.3, qx = rx + ux * lift, qy = ry + uy * lift, qz = rz + uz * lift; Tx += qy * Z - qz * Y; Ty += qz * X - qx * Z; Tz += qx * Y - qy * X; W.load = N; load += N;
+    }
+    this.airborne = ground ? 0 : this.airborne + dt; this.onRoad = road > 1;
+
+    // aerodynamics
+    const s2 = this.speed * this.speed, drag = 0.61 * c.cda * this.speed * (1); Fx -= v.x * drag; Fy -= v.y * drag; Fz -= v.z * drag; const df = Math.min(c.down * s2, m * G * 1.6) * (ground ? 1 : 0.2); Fx -= ux * df; Fy -= uy * df; Fz -= uz * df;
+
+    // stability control nudges yaw rate towards what the front wheels ask for
+    const yr = w.x * ux + w.y * uy + w.z * uz; if (ground > 1 && as.esc > 0 && av > 5) { const cap = (mu * G) / av, des = clamp((vf * Math.tan(this.steerPos)) / (c.wb * (1 + 0.0022 * vf * vf)), -cap, cap), relax = inp.hand > 0.1 ? 0 : 1 - drifting * 0.55 * (1 - as.esc); const t = (des - yr) * this.I.y * 3.4 * as.esc * relax; Tx += ux * t; Ty += uy * t; Tz += uz * t; }
+    if (!ground) { const k = this.I.x * 1.4; Tx -= w.x * k; Tz -= w.z * k; Ty -= w.y * this.I.y * 0.5; }
+
+    // integrate
+    v.x += (Fx / m) * dt; v.y += (Fy / m) * dt; v.z += (Fz / m) * dt;
+    const I = this.I; let wl = w.x * lx + w.y * ly + w.z * lz, wu = w.x * ux + w.y * uy + w.z * uz, wf = w.x * fx + w.y * fy + w.z * fz; const tl = Tx * lx + Ty * ly + Tz * lz, tu = Tx * ux + Ty * uy + Tz * uz, tf = Tx * fx + Ty * fy + Tz * fz;
+    const a0 = (tl - (I.z - I.y) * wu * wf) / I.x, a1 = (tu - (I.x - I.z) * wl * wf) / I.y, a2 = (tf - (I.y - I.x) * wl * wu) / I.z, dp = 1 - 0.25 * dt; wl = clamp((wl + a0 * dt) * dp, -9, 9); wu = clamp((wu + a1 * dt) * dp, -7, 7); wf = clamp((wf + a2 * dt) * dp, -9, 9);
+    if (ground > 2 && this.speed < 0.6 && thr < 0.05 && (brk > 0 || inp.throttle < 0.05)) { const k = Math.exp(-14 * dt); v.x *= k; v.z *= k; wu *= k; }
+    w.x = wl * lx + wu * ux + wf * fx; w.y = wl * ly + wu * uy + wf * fy; w.z = wl * lz + wu * uz + wf * fz;
+    p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt; const q = this.q, h = dt * 0.5, qx = q.x + h * (w.x * q.w + w.y * q.z - w.z * q.y), qy = q.y + h * (w.y * q.w + w.z * q.x - w.x * q.z), qz = q.z + h * (w.z * q.w + w.x * q.y - w.y * q.x), qw = q.w - h * (w.x * q.x + w.y * q.y + w.z * q.z), n = 1 / Math.hypot(qx, qy, qz, qw); q.x = qx * n; q.y = qy * n; q.z = qz * n; q.w = qw * n;
+    this.rot(); this.drift = ground > 2 && av > 6 ? Math.abs(Math.atan2(vl, av)) : 0;
+    const e = Math.min(1, dt * 9); this.ax += ((vf - this.pv) / dt - this.ax) * e; this.ay += ((vl - this.pl) / dt + yr * vf - this.ay) * e; this.pv = vf; this.pl = vl;
+    this.upsideT = R[4] < 0.35 ? this.upsideT + dt : 0; this.impact *= Math.exp(-6 * dt); this.scrape = 0;
+    if (R[4] < 0.75 || ground < 2) this.hull(); this.collide();
+    if (!isFinite(p.x + p.y + p.z + v.x + q.w)) { const s = this.prev; this.place(s.x || 0, (s.y || 40) + 1, s.z || 0, 0); }
+  }
+
+  /** Body corners against the ground, only needed when the car is tipped or flying. */
+  private hull() {
+    const { p, v, w, c, R } = this, m = c.mass; for (let i = 0; i < 8; i++) { const a = (i & 1 ? 0.5 : -0.5) * c.W, b = i & 2 ? 0.75 : -c.cg + c.clear, d = (i & 4 ? 0.46 : -0.46) * c.L, rx = R[0] * a + R[3] * b + R[6] * d, ry = R[1] * a + R[4] * b + R[7] * d, rz = R[2] * a + R[5] * b + R[8] * d, g = this.world.groundAt(p.x + rx, p.z + rz, p.y + ry + 0.4, this.g), pen = g.y - (p.y + ry); if (pen <= 0 || pen > 2.5) continue;
+      this.push(rx, ry, rz, g.nx, g.ny, g.nz, 0.1, 0.45); p.y += Math.min(pen, 0.3) * 0.35; } void m; void v; void w;
+  }
+  /** Resolves one contact: normal impulse with restitution e, then Coulomb friction. */
+  push(rx: number, ry: number, rz: number, nx: number, ny: number, nz: number, e: number, mu: number, ov?: { x: number; y: number; z: number }, oim = 0) {
+    const { v, w, c } = this, vx = v.x + w.y * rz - w.z * ry - (ov?.x || 0), vy = v.y + w.z * rx - w.x * rz - (ov?.y || 0), vz = v.z + w.x * ry - w.y * rx - (ov?.z || 0), vn = vx * nx + vy * ny + vz * nz; if (vn >= 0) return 0;
+    const im = 1 / c.mass, iy = 1 / (this.I.y * 1.3), eff = (ax: number, ay: number, az: number) => { const cx = ry * az - rz * ay, cy = rz * ax - rx * az, cz = rx * ay - ry * ax; return im + oim + (cx * cx) / this.I.x + cy * cy * iy + (cz * cz) / this.I.z; };
+    const ap = (ax: number, ay: number, az: number, j: number) => { v.x += ax * j * im; v.y += ay * j * im; v.z += az * j * im; w.x += ((ry * az - rz * ay) * j) / this.I.x; w.y += (rz * ax - rx * az) * j * iy; w.z += ((rx * ay - ry * ax) * j) / this.I.z; };
+    const j = (-(1 + e) * vn) / eff(nx, ny, nz); ap(nx, ny, nz, j); let tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz; const tl = Math.hypot(tx, ty, tz); if (tl > 0.05) { tx /= tl; ty /= tl; tz /= tl; ap(tx, ty, tz, -Math.min(mu * j, tl / eff(tx, ty, tz))); }
+    this.impact = Math.max(this.impact, -vn); this.scrape = Math.max(this.scrape, tl); return j;
+  }
+  /** Three discs along the car against buildings, trees, poles, parapets and tunnel walls. */
+  private collide() {
+    const { p, R, c } = this, r = c.W * 0.5; if (this.speed < 0.02) return;
+    for (let i = -1; i <= 1; i++) {
+      const o = i * (c.L * 0.5 - r), rx = R[6] * o, rz = R[8] * o; let x = p.x + rx, z = p.z + rz; const y = p.y + R[7] * o;
+      if (i) this.world.net.forEachNear(x, z, false, h => { if (Math.abs(h.y - y) > 2.2) return; const e = h.e, side = h.d < 0 ? e.railL : e.railR; if (!(side[h.i] && side[h.i + 1])) return; const lim = e.hw + 0.45 - r, ov = Math.abs(h.d) - lim; if (ov <= 0 || ov > 2.6) return; const s = h.d < 0 ? 1 : -1, nx = -e.tz[h.i] * s, nz = e.tx[h.i] * s; this.push(rx, -0.1, rz, nx, 0, nz, 0.12, 0.12); p.x += nx * ov; p.z += nz * ov; x += nx * ov; z += nz * ov; });
+      this.world.forSolids(x, z, r, s => { if (y > s.y1 + 0.5 || y < s.y0) return; let nx, nz, ov; const dx = x - s.x, dz = z - s.z;
+        if (s.r) { const d = Math.hypot(dx, dz) || 0.01; ov = r + s.r - d; if (ov <= 0) return; nx = dx / d; nz = dz / d; }
+        else { const u = dx * s.c - dz * s.s, q = dx * s.s + dz * s.c, cu = clamp(u, -s.hw, s.hw), cq = clamp(q, -s.hd, s.hd); let a = u - cu, b = q - cq; const d = Math.hypot(a, b); if (d > r) return; if (d < 1e-4) { const pu = s.hw - Math.abs(u), pq = s.hd - Math.abs(q); if (pu < pq) { a = Math.sign(u) || 1; b = 0; ov = pu + r; } else { a = 0; b = Math.sign(q) || 1; ov = pq + r; } } else { a /= d; b /= d; ov = r - d; } nx = a * s.c + b * s.s; nz = -a * s.s + b * s.c; }
+        this.push(nx * -r + rx, -0.1, nz * -r + rz, nx, 0, nz, 0.18, 0.25); p.x += nx * ov; p.z += nz * ov; x += nx * ov; z += nz * ov; });
+    }
+  }
+  /** Car against car. */
+  static pair(a: VehiclePhysics, b: VehiclePhysics) {
+    const dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, m = (a.c.L + b.c.L) * 0.5; if (dx * dx + dz * dz > m * m || Math.abs(a.p.y - b.p.y) > 2) return 0; let hit = 0;
+    const ra = a.c.W * 0.5, rb = b.c.W * 0.5; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const oa = i * (a.c.L * 0.5 - ra), ob = j * (b.c.L * 0.5 - rb), ax = a.R[6] * oa, az = a.R[8] * oa, bx = b.R[6] * ob, bz = b.R[8] * ob, X = a.p.x + ax - b.p.x - bx, Z = a.p.z + az - b.p.z - bz, d = Math.hypot(X, Z) || 0.01, ov = ra + rb - d; if (ov <= 0) continue; const nx = X / d, nz = Z / d, va = { ...a.v }, k = b.c.mass / (a.c.mass + b.c.mass);
+      const jn = a.push(ax - nx * ra, 0, az - nz * ra, nx, 0, nz, 0.15, 0.15, b.v, 1 / b.c.mass); b.push(bx + nx * rb, 0, bz + nz * rb, -nx, 0, -nz, 0.15, 0.15, va, 1 / a.c.mass); hit = Math.max(hit, jn); a.p.x += nx * ov * k; a.p.z += nz * ov * k; b.p.x -= nx * ov * (1 - k); b.p.z -= nz * ov * (1 - k); }
+    return hit;
+  }
+}

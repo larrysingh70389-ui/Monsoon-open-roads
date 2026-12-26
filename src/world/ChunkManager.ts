@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { clamp, hash2, rng, smooth } from '../core/math';
+import { Materials, U } from '../rendering/Materials';
+import { Geo } from './Geo';
+import { BRIDGE, ROAD, RoadType, TUNNEL } from './RoadGenerator';
+import { HALF, LAKE, cityMask, ghatX, industrialMask } from './TerrainGenerator';
+import { grassGeometry, treeGeometry } from './Trees';
+import { CELL, CHUNK, GRID, WorldData } from './WorldData';
+
+const LAYER: Record<RoadType, number> = { hwy: 0, exp: 1, ghat: 2, city: 3, ind: 3, dirt: 4, strip: 6 };
+const N = CHUNK / CELL;
+interface Chunk { cx: number; cz: number; lod: number; g: any; geos: any[] }
+
+export class ChunkManager {
+  group = new THREE.Group(); chunks = new Map<number, Chunk>(); radius = 5; treeRing = 3; nearRing = 1; grassOn = true; shadows = true; treeDensity = 1;
+  private segs = new Map<number, [number, number][]>(); private nodesIn = new Map<number, string[]>();
+  private idx: any[] = []; private treeGeo: any[][] = []; private grass = grassGeometry(); private far: any; private ccx = 1e9; private ccz = 1e9; private queue: { cx: number; cz: number; lod: number; d: number }[] = [];
+  buildMs = 0;
+
+  constructor(private w: WorldData, private m: Materials) {
+    const K = (x: number, z: number) => (Math.floor(x / CHUNK) + 64) * 256 + Math.floor(z / CHUNK) + 64;
+    for (const e of w.net.edges) for (let i = 0; i < e.n - 1; i++) { const k = K((e.x[i] + e.x[i + 1]) / 2, (e.z[i] + e.z[i + 1]) / 2); let l = this.segs.get(k); if (!l) this.segs.set(k, l = []); l.push([e.i, i]); }
+    for (const n of Object.values(w.net.nodes)) { const k = K(n.x, n.z); let l = this.nodesIn.get(k); if (!l) this.nodesIn.set(k, l = []); l.push(n.id); }
+    for (let lod = 0; lod < 3; lod++) this.idx.push(this.makeIndex(N >> lod, null));
+    for (let k = 0; k < 5; k++) this.treeGeo.push([treeGeometry(k, true), treeGeometry(k, false)]);
+    this.buildFar();
+  }
+
+  /** Grid triangles plus a skirt that hides cracks between detail levels. Vertex layout: grid first, then the four skirt edges. */
+  private makeIndex(n: number, keep: ((i: number, j: number, t: number) => boolean) | null) {
+    const ix: number[] = [], s = n + 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * s + i, b = a + 1, c = a + s, d = c + 1; if (!keep || keep(i, j, 0)) ix.push(a, c, b); if (!keep || keep(i, j, 1)) ix.push(b, c, d); }
+    let q = s * s; const edge = (f: (t: number) => number, flip: boolean) => { for (let t = 0; t < n; t++) { const a = f(t), b = f(t + 1), c = q + t, d = q + t + 1; flip ? ix.push(a, b, c, b, d, c) : ix.push(a, c, b, b, c, d); } q += s; };
+    edge(t => t, true); edge(t => n * s + t, false); edge(t => t * s, false); edge(t => t * s + n, true);
+    return new THREE.BufferAttribute(new Uint16Array(ix), 1);
+  }
+  private mix(x: number, z: number, h: number, near: number, o: Uint8Array, k: number) {
+    const c = cityMask(x, z), ind = industrialMask(x, z), g = (x - ghatX(z)) / 620, park = c > 0.5 && this.w.scenery.isPark(x, z), lake = Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 120 ? smooth(LAKE.level + 0.6, LAKE.level + 2.5, h) : 1;
+    o[k] = 255 * smooth(1.35, 1.75, g) * (1 - c) * (1 - ind) * (1 - smooth(2900, 3150, Math.max(Math.abs(z), x))) * lake * smooth(5, 9, near);
+    o[k + 1] = 255 * (park ? 0 : Math.max(smooth(0.8, 0.98, c), smooth(0.75, 0.98, ind) * 0.75)); o[k + 2] = 255 * (1 - smooth(1.5, 7, near)); o[k + 3] = 255 * clamp(Math.exp(-g * g * 0.8) * 1.15, 0, 1);
+  }
+  private terrain(cx: number, cz: number, lod: number) {
+    const w = this.w, st = 1 << lod, n = N >> lod, s = n + 1, X = cx * CHUNK, Z = cz * CHUNK, t = w.tile(cx, cz), tot = s * s + 4 * s, p = new Float32Array(tot * 3), nr = new Int8Array(tot * 3), mx = new Uint8Array(tot * 4), step = CELL * st;
+    const H = (i: number, j: number) => (i >= 0 && j >= 0 && i < GRID && j < GRID ? t[j * GRID + i] : w.terrainAt(X + i * CELL, Z + j * CELL)); let tunnel = false;
+    for (const q of this.segs.get(this.key(cx, cz)) || []) if (w.net.edges[q[0]].flag[q[1]] === TUNNEL) tunnel = true;
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const a = i * st, b = j * st, k = j * s + i, x = X + a * CELL, z = Z + b * CELL, nx = H(a - 1, b) - H(a + 1, b), nz = H(a, b - 1) - H(a, b + 1), m = 127 / Math.hypot(nx, 2 * CELL, nz), near = w.net.nearestDistance(x, z);
+      let h = t[b * GRID + a]; if (lod && near < step * 1.2) h -= 0.35 * lod + 0.1; p[k * 3] = x; p[k * 3 + 1] = h; p[k * 3 + 2] = z; nr[k * 3] = nx * m; nr[k * 3 + 1] = 2 * CELL * m; nr[k * 3 + 2] = nz * m; this.mix(x, z, h, near, mx, k * 4);
+    }
+    let q = s * s; for (const f of [(u: number) => u, (u: number) => n * s + u, (u: number) => u * s, (u: number) => u * s + n]) for (let u = 0; u < s; u++, q++) { const a = f(u); p[q * 3] = p[a * 3]; p[q * 3 + 1] = p[a * 3 + 1] - 6 * st; p[q * 3 + 2] = p[a * 3 + 2]; for (let c = 0; c < 3; c++) nr[q * 3 + c] = nr[a * 3 + c]; for (let c = 0; c < 4; c++) mx[q * 4 + c] = mx[a * 4 + c]; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3, true)); g.setAttribute('mixw', new THREE.BufferAttribute(mx, 4, true));
+    g.setIndex(tunnel ? this.makeIndex(n, (i, j, u) => { const f = u ? 0.67 : 0.33, x = X + (i + f) * step, z = Z + (j + f) * step; return !w.tunnelHole(x, z, w.terrainAt(x, z)); }) : this.idx[lod]);
+    g.computeBoundingSphere(); return g;
+  }
+
+  private roads(cx: number, cz: number, lod: number) {
+    const segs = this.segs.get(this.key(cx, cz)), nodes = this.nodesIn.get(this.key(cx, cz)); if (!segs && !nodes) return null;
+    const p: number[] = [], n: number[] = [], r: number[] = [], ix: number[] = [], up = lod ? 0.12 + lod * 0.1 : 0, net = this.w.net;
+    let pe = -1, pi = -9; const row = (e: any, i: number, L: number) => { const t = e.type === 'dirt' ? 0.9 : 0, w = e.hw + t; for (const s of [-1, 0, 1]) { p.push(e.x[i] - e.tz[i] * w * s, e.y[i] + up + (s ? 0 : 0.05), e.z[i] + e.tx[i] * w * s); n.push(0, 1, 0); r.push(0.5 + s * 0.5, e.s[i], L); } };
+    for (const [ei, i] of segs || []) {
+      const e = net.edges[ei], ra = net.nodes[e.a].r * 0.55, rb = net.nodes[e.b].r * 0.55; if (e.s[i + 1] < ra || e.s[i] > e.len - rb) continue; if (lod > 1 && e.flag[i] === TUNNEL && e.flag[i + 1] === TUNNEL) continue;
+      const L = LAYER[e.type] + 0.25 + (ROAD[e.type].lit && e.flag[i] !== TUNNEL ? 0.5 : 0); if (pe !== ei || pi !== i - 1) row(e, i, L); row(e, i + 1, L); pe = ei; pi = i; const k = p.length / 3 - 6; ix.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
+    }
+    for (const id of nodes || []) { const nd = net.nodes[id], dirt = nd.edges.every(q => net.edges[q].type === 'dirt'), k = p.length / 3, seg = nd.round ? 36 : 18, L = (dirt ? 4 : 5) + 0.25; if (nd.edges.length < 2) continue; p.push(nd.x, nd.y + up + 0.07, nd.z); n.push(0, 1, 0); r.push(0.5, nd.z % 12, L); for (let i = 0; i <= seg; i++) { const a = (i / seg) * 6.2832, c = Math.cos(a) * nd.r, s = Math.sin(a) * nd.r; p.push(nd.x + c, nd.y + up + 0.05, nd.z + s); n.push(0, 1, 0); r.push(dirt ? 0.5 + c / nd.r * 0.44 : c / 12, nd.z % 12 + s, L); if (i) ix.push(k, k + i + 1, k + i); } }
+    if (!ix.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('rd', new THREE.Float32BufferAttribute(r, 3)); g.setIndex(ix); g.computeBoundingSphere(); return g;
+  }
+
+  private build(cx: number, cz: number, lod: number) {
+    const w = this.w, g = new THREE.Group(), geos: any[] = [], M = Math.min(lod, 2), add = (geo: any, mat: any, cast: boolean, rec: boolean) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast && this.shadows; o.receiveShadow = rec && this.shadows; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); return o; };
+    add(this.terrain(cx, cz, M), this.m.terrain, false, lod < 2); const rd = this.roads(cx, cz, M); if (rd) add(rd, this.m.road, false, lod < 2);
+    const b = new Geo(); for (const it of w.scenery.items(cx, cz)) if (lod < 2 || (it.big && (lod < 3 || it.h > 9))) w.scenery.emit(b, it);
+    for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (lod < 2 || e.flag[i] === BRIDGE || (lod < 3 && e.flag[i] === TUNNEL)) w.scenery.roadworks(b, e, i, lod < 2); }
+    if (!b.empty) add(b.build(), this.m.building, lod < 2, lod < 1);
+    if (lod <= this.treeRing) {
+      const near = lod <= this.nearRing - 1 || lod === 0, list = w.treesIn(cx, cz), by: any[][] = [[], [], [], [], []]; list.forEach((t, i) => { if (lod >= 2 && (i % 2 || t.k === 3)) return; if (hash2(i, cx) > this.treeDensity) return; by[t.k].push(t); });
+      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+      by.forEach((l, k) => { if (!l.length) return; const im = new THREE.InstancedMesh(this.treeGeo[k][near ? 0 : 1], near ? this.m.tree : this.m.treeFar, l.length); l.forEach((t, i) => { const s = t.s * (lod >= 2 ? 1.3 : 1); mt.compose(ps.set(t.x, t.y, t.z), q.setFromAxisAngle(Y, t.a), sc.set(s, s, s)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(t.t * 1.02, t.t, t.t * 0.9)); }); im.castShadow = near && this.shadows; im.receiveShadow = false; im.matrixAutoUpdate = false; im.computeBoundingSphere(); im.userData.inst = true; g.add(im); });
+    }
+    if (lod === 0 && this.grassOn) {
+      const r = rng(cx * 91 + cz * 17), pts: number[][] = []; for (const [ei, i] of this.segs.get(this.key(cx, cz)) || []) { const e = w.net.edges[ei]; if (e.flag[i] || e.type === 'city' || e.type === 'ind' || e.type === 'strip') continue; for (let k = 0; k < 11; k++) { const o = (e.hw + 1.6 + r() * r() * 24) * (r() < 0.5 ? -1 : 1), f = r(), x = e.x[i] + (e.x[i + 1] - e.x[i]) * f - e.tz[i] * o, z = e.z[i] + (e.z[i + 1] - e.z[i]) * f + e.tx[i] * o; if (cityMask(x, z) > 0.3 || w.net.nearestDistance(x, z) < 1.3) continue; const y = w.terrainAt(x, z); if (y > 3.4) pts.push([x, y, z, r() * 6, 0.6 + r() * 0.9, r()]); } }
+      if (pts.length) { const im = new THREE.InstancedMesh(this.grass, this.m.grass, pts.length), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); pts.forEach((t, i) => { mt.compose(new THREE.Vector3(t[0], t[1], t[2]), q.setFromAxisAngle(Y, t[3]), new THREE.Vector3(t[4], t[4], t[4])); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(0.12 + t[5] * 0.12, 0.27 + t[5] * 0.08, 0.045)); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); g.add(im); }
+    }
+    return { cx, cz, lod, g, geos } as Chunk;
+  }
+  private key = (cx: number, cz: number) => (cx + 64) * 256 + cz + 64;
+  private drop(c: Chunk) { this.group.remove(c.g); for (const g of c.geos) g.dispose(); c.g.traverse((o: any) => { if (o.isInstancedMesh) o.dispose(); }); }
+  reset() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.ccx = 1e9; }
+
+  private lodFor(d: number) { return d <= 1 ? 0 : d; }
+  /** Streams chunks around (x, z). Returns how many are still waiting. */
+  update(x: number, z: number, budgetMs: number): number {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), R = this.radius;
+    if (cx !== this.ccx || cz !== this.ccz) {
+      this.ccx = cx; this.ccz = cz; this.queue = []; const lim = Math.ceil(HALF / CHUNK) + 1;
+      for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > R + 1) { this.drop(c); this.chunks.delete(k); }
+      for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const X = cx + a, Z = cz + b, d = Math.max(Math.abs(a), Math.abs(b)); if (Math.abs(X) > lim || Math.abs(Z) > lim) continue; const lod = this.lodFor(d), c = this.chunks.get(this.key(X, Z)); if (c && c.lod === lod) continue; if (c && c.lod > 3 && lod > 3) continue; this.queue.push({ cx: X, cz: Z, lod, d: d + (c ? 0.5 : 0) }); }
+      this.queue.sort((p, q) => p.d - q.d);
+    }
+    const t0 = performance.now(); let any = false;
+    while (this.queue.length) { const q = this.queue.shift()!, k = this.key(q.cx, q.cz), o = this.chunks.get(k), c = this.build(q.cx, q.cz, q.lod); if (o) this.drop(o); this.chunks.set(k, c); this.group.add(c.g); any = true; if (performance.now() - t0 > budgetMs) break; }
+    this.buildMs = performance.now() - t0;
+    if (any || !this.queue.length) { let r = -1; for (let q = 0; q <= R; q++) { let ok = true; for (let a = -q; a <= q && ok; a++) for (let b = -q; b <= q; b++) if (Math.max(Math.abs(a), Math.abs(b)) === q && !this.chunks.has(this.key(cx + a, cz + b)) && Math.abs(cx + a) <= 15 && Math.abs(cz + b) <= 15) { ok = false; break; } if (!ok) break; r = q; } r < 0 ? U.uHole.value.set(0, 0, 0, 0) : U.uHole.value.set((cx - r) * CHUNK, (cx + r + 1) * CHUNK, (cz - r) * CHUNK, (cz + r + 1) * CHUNK); }
+    return this.queue.length;
+  }
+  heightMap!: any;
+  /** One coarse mesh of the whole region, so mountains stay on the horizon beyond the streamed chunks. */
+  private buildFar() {
+    const n = 112, st = (HALF * 2 + 600) / n, o = -HALF - 300, s = n + 1, p = new Float32Array(s * s * 3), nr = new Int8Array(s * s * 3), mx = new Uint8Array(s * s * 4), H = new Float32Array(s * s);
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) H[j * s + i] = this.w.net.land(o + i * st, o + j * st);
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const k = j * s + i, nx = H[j * s + Math.max(i - 1, 0)] - H[j * s + Math.min(i + 1, n)], nz = H[Math.max(j - 1, 0) * s + i] - H[Math.min(j + 1, n) * s + i], m = 127 / Math.hypot(nx, 2 * st, nz); p[k * 3] = o + i * st; p[k * 3 + 1] = H[k] - 5; p[k * 3 + 2] = o + j * st; nr[k * 3] = nx * m; nr[k * 3 + 1] = 2 * st * m; nr[k * 3 + 2] = nz * m; this.mix(o + i * st, o + j * st, H[k], 99, mx, k * 4); }
+    const g = new THREE.BufferGeometry(), ix: number[] = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * s + i; ix.push(a, a + s, a + 1, a + 1, a + s, a + s + 1); }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3, true)); g.setAttribute('mixw', new THREE.BufferAttribute(mx, 4, true)); g.setIndex(ix); this.far = new THREE.Mesh(g, this.m.far); this.far.frustumCulled = false; this.far.matrixAutoUpdate = false; this.group.add(this.far);
+    const q = 256, d = new Uint8Array(q * q); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) d[j * q + i] = clamp((this.w.net.land(-3400 + (i / (q - 1)) * 1700, -HALF + (j / (q - 1)) * 2 * HALF) + 10) / 14, 0, 1) * 255;
+    const t = new THREE.DataTexture(d, q, q, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.heightMap = t;
+  }
+}
