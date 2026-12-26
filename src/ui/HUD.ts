@@ -22,7 +22,7 @@ export class HUD {
   fitKey = ''; beforeFit = () => {};
   /** Puts the speedometer and the direction arrow into the space the buttons and panels really leave on this phone. */
   private fit(s: HudState) {
-    const key = `${innerWidth}x${innerHeight}|${s.obj ? s.obj.text.length + ':' + s.obj.of : ''}|${s.race ? 1 : 0}`; if (key === this.fitKey || this.el.hidden) return; this.fitKey = key; this.beforeFit();
+    const key = `${Stage.w}x${Stage.h}|${s.obj ? s.obj.text.length + ':' + s.obj.of : ''}|${s.race ? 1 : 0}`; if (key === this.fitKey || this.el.hidden) return; this.fitKey = key; this.beforeFit();
     const E = (q: string) => this.el.querySelector(q) as HTMLElement, sp = E('.sp'), top = E('.top'), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), st = Stage.rect(this.el), box = (e: HTMLElement) => { const r = Stage.rect(e); return { l: r.x - st.x, t: r.y - st.y, r: r.x - st.x + r.w, b: r.y - st.y + r.h, w: r.w }; }, seen = (b: { w: number }) => b.w > 1;
     const tc = [...document.querySelectorAll<HTMLElement>('.tc')].map(box).filter(seen); let L = 0, R = st.w; const low = tc.filter(b => b.b > st.h - 5.6 * rem); for (const b of low) (b.l + b.r) / 2 < st.w / 2 ? (L = Math.max(L, b.r)) : (R = Math.min(R, b.l)); const gap = R - L - rem, up = gap < 6 * rem; sp.classList.toggle('up', up);
     if (!up) { const w = Math.min(11.5 * rem, gap), c = Math.max(L + rem / 2 + w / 2, Math.min(R - rem / 2 - w / 2, st.w / 2)); sp.style.left = `${c}px`; sp.style.width = `${w}px`; sp.style.bottom = ''; }
