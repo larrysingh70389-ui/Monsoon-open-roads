@@ -1,6 +1,6 @@
 # Monsoon: Open Roads
 
-An open-world racing game that runs in a phone browser. Fifteen original cars, a 7 km fictional Indian region, races, garage, weather, day and night. Three.js, TypeScript, no server, no audio or image files: everything is generated in code.
+An open-world racing game that runs in a phone browser. Fifteen original cars, a 7 km fictional Indian region, races, missions, garage, weather, day and night. Three.js, TypeScript, no server, no audio or image files: everything is generated in code.
 
 ## Play
 
@@ -47,9 +47,10 @@ npm run dev           # http://localhost:5173
 npm run build         # dist/
 npm run build:single  # dist-single/index.html, everything in one file
 npm run typecheck
-npm test              # 55 tests without a browser
-npx playwright install chromium   # once, for the next three
+npm test              # 127 tests without a browser
+npx playwright install chromium   # once, for the browser tests
 npm run test:browser  # 18-step acceptance run on an emulated phone
+npm run test:layout   # nothing overlaps on seven screen sizes; a whole mission
 npm run test:compat   # https, sub-path, tilt, touch, failure screens
 npm run test:perf     # draw calls, triangles, script time, memory
 npm run test:presets  # every graphics preset in six conditions
@@ -63,7 +64,8 @@ npm run test:long     # an hour of driving in accelerated time, memory watched
 - `src/vehicles/VehicleDatabase.ts`: every car is one record. Add a record, get a car.
 - `src/world/RoadGenerator.ts`: the road graph. Terrain, bridges, tunnels, traffic, routes and the map all follow from it.
 - `src/racing/EventDatabase.ts`: events, championships, speed traps, landmarks.
-- `src/physics/`: suspension, tyres, drivetrain. Fixed 120 Hz step for the player, 60 Hz for rivals.
+- `src/missions/MissionDatabase.ts`: every mission is one record.
+- `src/physics/`: suspension, tyres, drivetrain, collisions. Fixed 120 Hz step for the player, 60 Hz for rivals.
 - `src/core/QualityGovernor.ts`: automatic graphics quality.
 - `src/audio/EngineSynth.ts`: engine sound synthesis. `AudioManager.ts` mixes it with everything else.
 - `src/core/Game.ts`: ties the systems together.

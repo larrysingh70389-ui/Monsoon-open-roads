@@ -2,7 +2,30 @@
 
 ## 1.2.0
 
-Two parts: performance and handling, then graphics and sound. Saves, cars, races and regions are unchanged.
+Three parts, newest first: collisions, missions and minimap; performance and handling; graphics and sound. Cars, races, regions and saves carry over unchanged.
+
+### Collisions, missions and minimap
+
+Collisions
+- Cars no longer drive through billboard legs, gantries, fuel pumps, vegetable carts and bus stops, and no longer overlap lamp posts and traffic signals.
+- City pavements are solid. Wheels used to sink 36 cm into them.
+- Vehicles collide as boxes with their real length and width, not circles. Traffic that is hit rolls to a stop and stays out of walls.
+- Car bodies no longer push deep into banks and slopes.
+- If the car is wedged, the game says so, then puts it back on the road after six seconds.
+- Traffic signals moved back from the kerb.
+
+Missions
+- 13 missions in four groups: Driving School, City, Parking, Delivery. Free roam is always open.
+- Objective and rules before the start, marker in the world and on the map, step feedback, stars, credits and XP. Best stars are saved.
+
+Minimap and screen
+- Sharp roads, larger car arrow, zoom that follows speed, north mark, destination pin that stays on the rim, "Left in 110 m" directions.
+- The speedometer and direction arrow move to free space. On small phones, or with large buttons, the steering buttons used to cover them.
+- Large buttons with manual gears no longer overlap each other.
+
+Sound
+- Gear sounds follow the gearbox, up and down separately. Pressing the button in top gear no longer makes one.
+- Brake pads, and the pulse of anti-lock brakes.
 
 ### Performance and handling
 

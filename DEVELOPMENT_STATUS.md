@@ -15,6 +15,7 @@
 | 8 Polish | Automatic quality, battery saver, failure screens |
 | 9 Deployment | Live on GitHub Pages from the single-file build |
 | 10 Graphics and sound (1.2.0) | Materials, sky, water, particles, contact shading; 15 engine voices, world sound, tunnels |
+| 11 Collisions, missions, minimap (1.2.0) | Box collisions, solid pavements and street furniture; 13 missions; redrawn minimap with directions |
 
 ## Different from the brief, and why
 
@@ -26,10 +27,10 @@
 ## Not done
 
 - Screen-space reflections (wet roads reflect the sky and nearby lamps, not buildings or cars), motion blur, occlusion culling, GPU texture compression (textures are generated, not downloaded).
-- Pedestrians, drivable car parks, damage model.
+- Pedestrians, damage model. Parking missions mark their bays on roads; there are no separate car parks.
 - Turning between menu items with a gamepad moves focus only; pressing A relies on the browser.
 - Tilt steering needs a page that allows motion sensors: it is tested over https with emulated sensors, and does not work inside a Claude artifact.
 
 ## Not tested
 
-Nothing here has been measured on a physical phone. Frame rate on real Android GPUs, and how the sound comes across on a phone speaker, are unknown. See `TESTING.md`.
+Nothing here has been measured on a physical phone. Missions were completed by a scripted driver using on/off steering, not by a person, so their difficulty is a guess. Frame rate on real Android GPUs, and how the sound comes across on a phone speaker, are unknown. See `TESTING.md`.
