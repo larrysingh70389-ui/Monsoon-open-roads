@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { treeAtlas } from '../world/Trees';
 import { buildingLayers, glowTexture, grassTexture, leafTexture, noiseTexture, puffTexture, roadLayers } from './Textures';
 
 /** How many lamps can streak across a wet road at once. */
@@ -25,13 +26,13 @@ varying float vCs;
 const FOG = `#ifdef USE_FOG
  vec3 fd=viewToWorld(-vViewPosition); float fl=max(length(fd),.01); fd/=fl; float fy=cameraPosition.y+fd.y*fl; float den=fogDensity*mix(1.22,.62,smoothstep(8.,210.,fy)); float ff=1.-exp(-den*den*fl*fl); gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor+scatter(fd)*.8,ff);
 #endif`;
-type Patch = { vHead?: string; vBody?: string; fHead?: string; color?: string; rough?: string; emissive?: string; normal?: string; uniforms?: any; key: string; fog?: boolean };
+type Patch = { vHead?: string; vBody?: string; vEnd?: string; fHead?: string; color?: string; rough?: string; emissive?: string; normal?: string; uniforms?: any; key: string; fog?: boolean };
 /** Adds to a stock Three.js material instead of replacing it, so lights, shadows and fog keep working. */
 export function patch(m: any, p: Patch) {
   const lib = frag(), cloud = !cheap && p.fog !== false, tag = cheap ? '-cheap' : '';
   m.onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, U, p.uniforms || {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON + CLOUD_V + (p.vHead || '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (p.vBody || '') + (cloud ? '\n#ifdef USE_INSTANCING\n vCs=cloudShade((modelMatrix*instanceMatrix[3]).xz);\n#else\n vCs=cloudShade((modelMatrix*vec4(transformed,1.)).xz);\n#endif\n' : '\nvCs=1.;\n'));
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON + CLOUD_V + (p.vHead || '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (p.vBody || '') + (cloud ? '\n#ifdef USE_INSTANCING\n vCs=cloudShade((modelMatrix*instanceMatrix[3]).xz);\n#else\n vCs=cloudShade((modelMatrix*vec4(transformed,1.)).xz);\n#endif\n' : '\nvCs=1.;\n') + (p.vEnd || ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + lib + (p.fHead || ''))
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (p.color || ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (p.rough || ''))
@@ -64,17 +65,17 @@ export function glassMaterial(tint: number) {
 }
 
 /** Small textures that do not depend on the quality level: made once, never freed. */
-let SHARED: { noise: any; leaf: any; grass: any; puff: any; glow: any } | null = null;
+let SHARED: { noise: any; leaf: any; grass: any; puff: any; glow: any; cards: any } | null = null;
 export class Materials {
-  terrain: any; far: any; road: any; building: any; tree: any; treeFar: any; grass: any; puff: any; glow: any; leaf: any;
+  terrain: any; far: any; road: any; building: any; tree: any; treeFar: any; treeCard: any; grass: any; puff: any; glow: any; leaf: any;
   private own: any[] = [];
   constructor(level: number, aniso: number) {
-    SHARED ||= { noise: noiseTexture(256), leaf: leafTexture(), grass: grassTexture(), puff: puffTexture(), glow: glowTexture() }; U.uNoise.value = SHARED.noise; const low = level < 2; cheap = low; const hi = level >= 3;
+    SHARED ||= { noise: noiseTexture(256), leaf: leafTexture(), grass: grassTexture(), puff: puffTexture(), glow: glowTexture(), cards: treeAtlas() }; U.uNoise.value = SHARED.noise; const low = level < 2; cheap = low; const hi = level >= 3;
     const pbr = level >= 2, tex = level < 2 ? 256 : 512;
 
     const terrain = (far: boolean) => patch(new THREE.MeshLambertMaterial({}), {
       key: 'terrain' + far + low + hi, uniforms: far ? { uHole: U.uHole } : {},
-      vHead: 'attribute vec4 mixw; varying vec4 vMix; varying vec3 vW; varying vec3 vN;', vBody: 'vMix=mixw; vW=position+(modelMatrix*vec4(0.,0.,0.,1.)).xyz; vN=normal;',
+      vEnd: 'vCs*=sky;\n', vHead: 'attribute float sky; attribute vec4 mixw; varying vec4 vMix; varying vec3 vW; varying vec3 vN;', vBody: 'vMix=mixw; vW=position+(modelMatrix*vec4(0.,0.,0.,1.)).xyz; vN=normal;',
       fHead: `varying vec4 vMix; varying vec3 vW; varying vec3 vN; float bump=0.; float flood=0.; ${far ? 'uniform vec4 uHole;' : ''} float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}`,
       color: `${far ? 'if(vW.x>uHole.x&&vW.x<uHole.y&&vW.z>uHole.z&&vW.z<uHole.w) discard;' : ''}
         vec4 nA=texture2D(uNoise,vW.xz*.0021), nB=texture2D(uNoise,vW.xz*.021), nC=${low ? 'nB.brga' : 'texture2D(uNoise,vW.xz*.17)'};
@@ -131,8 +132,10 @@ export class Materials {
     const through = 'vec3 vd=viewToWorld(-normalize(vViewPosition)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.25,1.1,.5)*uSunCol*pow(max(dot(vd,uSunDir),0.),3.)*.5*(1.-uCloud*.8)*(1.-uNight);';
     const tree = (far: boolean) => patch(new THREE.MeshLambertMaterial({ map: this.leaf, vertexColors: true, alphaTest: far ? 0 : 0.42, side: far ? THREE.FrontSide : THREE.DoubleSide }), { key: 'tree' + far + low, vHead: 'varying vec3 vI;', vBody: 'vI=instanceMatrix[3].xyz;' + (far ? '' : sway), fHead: 'varying vec3 vI;', color: `float tv=fract(vI.x*.37+vI.z*.21); diffuseColor.rgb*=mix(vec3(2.9,2.6,2.3),vec3(3.7,2.8,1.7),tv*tv)${low ? '' : '*(.72+.56*texture2D(uNoise,vI.xz*.13+vMapUv*2.).g)'}*(1.-.2*uWet)*vCs;`, emissive: through });
     this.tree = tree(false); this.treeFar = tree(true);
+    // far trees: one upright picture each, turned to the camera. The instance colour carries brightness and which of the five kinds it is
+    this.treeCard = patch(new THREE.MeshLambertMaterial({ map: SHARED.cards, alphaTest: 0.4 }), { key: 'card' + low, vHead: 'varying vec3 vI;', vBody: 'vI=instanceMatrix[3].xyz; vec2 side=normalize(vec2(cameraPosition.z-vI.z,vI.x-cameraPosition.x)); transformed=vec3(position.x*side.x,position.y,position.x*side.y); vMapUv.x=(vMapUv.x+floor(instanceColor.g*5.+.5))*.2; vColor.rgb=instanceColor.r*vec3(1.02,1.,.9);', fHead: 'varying vec3 vI;', color: 'float tv=fract(vI.x*.37+vI.z*.21); diffuseColor.rgb*=mix(vec3(2.9,2.6,2.3),vec3(3.7,2.8,1.7),tv*tv)*(1.-.2*uWet)*vCs;', emissive: through });
     this.grass = patch(new THREE.MeshLambertMaterial({ map: SHARED.grass, alphaTest: 0.4, side: THREE.DoubleSide }), { key: 'grass', vHead: 'varying float vH;', vBody: 'vH=uv.y; vec3 ip=instanceMatrix[3].xyz; float gu=texture2D(uNoise,ip.xz*.006+uTime*vec2(.03,.02)*(.4+uWind)).r-.5; transformed.x+=(sin(uTime*2.1+ip.x)*.07+gu*.5)*uv.y*(.4+uWind*2.);', fHead: 'varying float vH;', color: 'diffuseColor.rgb*=mix(vec3(.42,.36,.4),vec3(1.12,1.,1.3),vH);', emissive: through });
-    this.puff = SHARED.puff; this.glow = SHARED.glow; this.own = [this.terrain, this.far, this.road, this.building, this.tree, this.treeFar, this.grass, roads.uRoad.value, arr.uArr.value];
+    this.puff = SHARED.puff; this.glow = SHARED.glow; this.own = [this.terrain, this.far, this.road, this.building, this.tree, this.treeFar, this.treeCard, this.grass, roads.uRoad.value, arr.uArr.value];
   }
   /** Frees programs and the large texture arrays. Call only when no chunk still uses this set. */
   dispose() { for (const o of this.own) o.dispose(); }

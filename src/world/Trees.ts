@@ -14,6 +14,20 @@ class B {
   card(x: number, y: number, z: number, q: number, yaw: number, pitch: number, col: number[], n: number[]) { const cx = Math.cos(yaw), sx = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), ux = [cx * q, 0, -sx * q], uy = [sx * sp * q, cp * q, cx * sp * q]; const P = (a: number, b: number) => [x + ux[0] * a + uy[0] * b, y + uy[1] * b, z + ux[2] * a + uy[2] * b]; const i = this.v(P(-1, -1), n, 0.52, 0.02, col); this.v(P(1, -1), n, 0.98, 0.02, col); this.v(P(1, 1), n, 0.98, 0.98, col); this.v(P(-1, 1), n, 0.52, 0.98, col); this.ix.push(i, i + 1, i + 2, i, i + 2, i + 3); }
   build() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.ix); g.computeBoundingSphere(); return g; }
 }
+/** Width and height in metres of the picture of each kind. */
+export const CARD: [number, number][] = [];
+/** Pictures of the five kinds, drawn from their own geometry on the processor, so they match and survive a lost graphics context. */
+export function treeAtlas() {
+  const S = 96, out = new Uint8Array(S * 5 * S * 4); for (let k = 0; k < 5; k++) {
+    const g = treeGeometry(k, true), p = g.attributes.position.array, c = g.attributes.color.array, u = g.attributes.uv.array, n = g.attributes.normal.array, ix = g.index.array; let w = 0, h = 0; for (let i = 0; i < p.length; i += 3) { w = Math.max(w, Math.abs(p[i])); h = Math.max(h, p[i + 1]); } w *= 2.04; h *= 1.02; CARD[k] = [w, h];
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; const q = cv.getContext('2d', { willReadFrequently: true })!, T: [number, number][] = []; for (let i = 0; i < ix.length; i += 3) T.push([i, p[ix[i] * 3 + 2] + p[ix[i + 1] * 3 + 2] + p[ix[i + 2] * 3 + 2]]); T.sort((a, b) => a[1] - b[1]); const r = rng(k + 3), sm = [0, 0, 0], X = (i: number) => (p[ix[i] * 3] / w + 0.5) * S, Y = (i: number) => S - (p[ix[i] * 3 + 1] / h) * S;
+    for (const [i] of T) { const a = ix[i], leaf = u[a * 2] > 0.5, li = (0.09 + 0.06 * Math.max(0, n[a * 3 + 1])) * (0.75 + r() * 0.5), col = [0, 1, 2].map(j => Math.min(255, 255 * Math.pow(c[a * 3 + j] * li * (leaf ? 1.35 : 1) * 2.2, 1 / 2.2))); for (let j = 0; j < 3; j++) sm[j] += col[j] / T.length; q.fillStyle = `rgb(${col.map(v => v | 0)})`;
+      if (leaf) { for (let j = 0; j < 5; j++) { let s = r(), t = r(); if (s + t > 1) { s = 1 - s; t = 1 - t; } q.beginPath(); q.ellipse(X(i) + (X(i + 1) - X(i)) * s + (X(i + 2) - X(i)) * t, Y(i) + (Y(i + 1) - Y(i)) * s + (Y(i + 2) - Y(i)) * t, S * 0.028, S * 0.018, r() * 3, 0, 7); q.fill(); } } else { q.strokeStyle = q.fillStyle; q.lineWidth = 0.8; q.beginPath(); q.moveTo(X(i), Y(i)); q.lineTo(X(i + 1), Y(i + 1)); q.lineTo(X(i + 2), Y(i + 2)); q.closePath(); q.fill(); q.stroke(); } }
+    const d = q.getImageData(0, 0, S, S).data; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const s = (y * S + x) * 4, t = ((S - 1 - y) * S * 5 + k * S + x) * 4, edge = x < 2 || x > S - 3; for (let j = 0; j < 3; j++) out[t + j] = d[s + 3] > 20 ? d[s + j] : sm[j]; out[t + 3] = edge ? 0 : d[s + 3]; } g.dispose();
+  }
+  const t = new THREE.DataTexture(out, S * 5, S); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+export function cardGeometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; }
 const BARK = [0.17, 0.11, 0.07], PALMB = [0.3, 0.24, 0.17];
 
 export function treeGeometry(kind: number, near: boolean): any {

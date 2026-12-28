@@ -1,6 +1,6 @@
 export type SteerMode = 'buttons' | 'wheel' | 'tilt';
 export interface Settings {
-  quality: number; adaptive: boolean; fps: number; saver: boolean; tuned: number; tunedCap: number; bloom: boolean; ao: boolean; shake: boolean; fov: number; diag: boolean;
+  quality: number; adaptive: boolean; fps: number; saver: boolean; tuned: number; tunedCap: number; bloom: boolean; ao: boolean; /** Motion blur: 0 off, 1 subtle, 2 full. */ blur: number; shake: boolean; fov: number; diag: boolean;
   steer: SteerMode; sens: number; size: number; opacity: number; lefty: boolean; haptics: boolean; autoGas: boolean; layout: Record<string, [number, number]>; tiltZero: number;
   master: number; engine: number; fx: number; amb: number; music: number; mute: boolean;
   abs: boolean; tc: number; esc: number; steerHelp: number; manual: boolean; nitro: boolean; line: boolean;
@@ -12,7 +12,7 @@ export const PERFORMANCE = -2;
 /** The detail level a choice fixes, or -1 when it is automatic. */
 export const fixedLevel = (q: number) => (q === PERFORMANCE ? 0 : q);
 export const DEFAULTS: Settings = {
-  quality: -1, adaptive: true, fps: 60, saver: false, tuned: -1, tunedCap: 60, bloom: false, ao: false, shake: true, fov: 0, diag: false,
+  quality: -1, adaptive: true, fps: 60, saver: false, tuned: -1, tunedCap: 60, bloom: false, ao: false, blur: 0, shake: true, fov: 0, diag: false,
   steer: 'buttons', sens: 1, size: 1, opacity: 0.75, lefty: false, haptics: true, autoGas: false, layout: {}, tiltZero: 0,
   master: 0.8, engine: 0.75, fx: 0.8, amb: 0.8, music: 0.35, mute: false,
   abs: true, tc: 0.7, esc: 0.55, steerHelp: 0.6, manual: false, nitro: false, line: true,
