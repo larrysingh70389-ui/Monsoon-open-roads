@@ -47,9 +47,12 @@ npm run dev           # http://localhost:5173
 npm run build         # dist/
 npm run build:single  # dist-single/index.html, everything in one file
 npm run typecheck
-npm test              # 127 tests without a browser
+npm test              # 146 tests without a browser
 npx playwright install chromium   # once, for the browser tests
 npm run test:browser  # 18-step acceptance run on an emulated phone
+npm run test:steering # one real touch followed from finger to yaw
+npm run test:occlusion # hiding things behind hills never changes the picture
+npm run build:track   # dist-track/: the proving ground, for tuning on a phone
 npm run test:layout   # nothing overlaps on seven screen sizes; a whole mission
 npm run test:compat   # https, sub-path, tilt, touch, failure screens
 npm run test:perf     # draw calls, triangles, script time, memory

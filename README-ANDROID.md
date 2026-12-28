@@ -41,7 +41,7 @@ npm test
 npm run build
 ```
 
-   `npm test` should end with `pass 127` and `fail 0`.
+   `npm test` should end with `pass 146` and `fail 0`.
 
 5. In the repository, open **Settings**, **Pages**, and set Source to **GitHub Actions**.
 6. Back in the Codespace terminal:

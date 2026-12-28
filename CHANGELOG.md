@@ -2,7 +2,19 @@
 
 ## 1.2.0
 
-Three parts, newest first: collisions, missions and minimap; performance and handling; graphics and sound. Cars, races, regions and saves carry over unchanged.
+Four parts, newest first: steering proof, lessons and graphics; collisions, missions and minimap; performance and handling; graphics and sound. Cars, races, regions and saves carry over unchanged.
+
+### Steering proof, lessons and graphics
+
+- Proving ground for testing on a phone (`npm run build:track`), with live steering figures.
+- The whole path from finger to yaw is traced and tested.
+- Three new missions, 16 in all: Turning round, Looking over your shoulder, Cone garden. Finished missions stay open.
+- Trees beyond 500 m are pictures drawn from their own models. Hills hide what is behind them: 26% fewer draw calls on a hill road, 46% in a tunnel, about 5% over the whole map (Medium; Low for the whole map).
+- Valleys and cuttings are shaded by how much sky they see.
+- Tyres leave tracks in sand, gravel, dirt and grass.
+- Optional motion blur on High and Ultra.
+- Readout also shows shapes, textures, particles, hidden chunks and loading time.
+- New reports: `GRAPHICS.md`, `AUDIO.md`, `KNOWN_LIMITATIONS.md`.
 
 ### Collisions, missions and minimap
 

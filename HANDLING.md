@@ -24,6 +24,46 @@ All steering numbers live in `src/physics/Steering.ts`.
 - **Buttons.** Two separate, larger steering buttons. Both together steer straight. Released, cancelled or lost touches always let go.
 - **Character.** Each car has a `calm` value. The Sprint is the most forgiving, the Drift Spec the liveliest.
 
+## Finger to road: the whole chain, traced
+
+A real touch in the running game, followed one frame at a time (`npm run test:steering`, 13 checks).
+
+| Link | Result |
+|---|---|
+| Finger to button | Registers at touch-down, with Go still held by another finger |
+| Button to input | Carried unchanged into the very next frame |
+| Input to front wheels | Turning after 17 ms; 14 to 17 degrees after 100 ms at 40 km/h |
+| Wheels to tyre force to yaw | Car turning after 33 ms, the same left and right |
+| Letting go | Wheels straight within half a second |
+| Both buttons, a cancelled touch, losing focus | Straight. Never stuck |
+
+Signs, degrees and radians, inner and outer wheel angles, axes and path are checked too: the car moves the way it points. The same presses at 15, 30, 60 and 144 frames a second end on the same spot.
+
+**What was wrong in 1.1.0**, for the reported "does not turn properly": button steering was smoothed twice, lock at speed asked for more than the tyres had so the front slid wide, and yaw overshot by 64% at 100 km/h before settling. City signal poles also stood where cars turn, and lamp posts and pavements did not collide properly, so players hit things they could not judge.
+
+## Proving ground
+
+`npm run build:track` makes `dist-track/index.html`: a flat pad with eleven stations and a live readout of speed, button, wheel angles, yaw rate, turning radius, sideways speed and physics time. It is not in the normal build and never touches your save. Station names and Car are at the top.
+
+The starter car, driven by a script that only presses left, right or nothing, reacts 33 ms late and changes its mind at most 15 times a second:
+
+| Station | Furthest from the line | Slide | Touched |
+|---|---|---|---|
+| Wide circle, 45 m, 50 km/h | 0.47 m | 3 deg | none |
+| Tight circle, 8 m | 0.83 m | 0 deg | none |
+| U-turn, 14 m road | 1.09 m | 0 deg | none |
+| Slalom, 18 m gaps, 40 km/h | 1.30 m | 3 deg | none |
+| Street 5.5 m wide, two corners | 0.58 m | 0 deg | none |
+| Right-angle junction | 0.38 m | 12 deg | none |
+| Wet corner, 28 m, 45 km/h | 2.48 m | 2 deg | none |
+| Gravel circle, 20 m, 30 km/h | 2.00 m | 5 deg | none |
+
+U-turn with the button simply held: 10.5 m of road in 4.8 s. Seven more cars drive the U-turn, slalom, street and junction; the Trekker, the tall off-roader, clips one slalom cone.
+
+Turning radius against what wheelbase and wheel angle predict: sprint 4.1 m (3.9), kaze 3.3 m (3.0), trekker 4.1 m (3.8), rallyx 4.1 m (3.9), g440 4.6 m (4.4), vajras 4.1 m (3.9), nomad 4.7 m (4.4), raiden 4.5 m (4.2), driftspec 2.5 m (2.1), blackbuck 4.6 m (4.3), rhino 4.7 m (4.5), talwar 4.3 m (4.0), rudra 4.2 m (3.9), megha 4.3 m (4.0), indra 4.4 m (4.1).
+
+Crash lane: a post and an angled wall at 20, 40, 60, 80 and 100 km/h. Never pierced, never thrown, always able to reverse away.
+
 ## Before (columns are eight cars)
 
 ```

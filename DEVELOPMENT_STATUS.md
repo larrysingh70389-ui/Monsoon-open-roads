@@ -15,7 +15,8 @@
 | 8 Polish | Automatic quality, battery saver, failure screens |
 | 9 Deployment | Live on GitHub Pages from the single-file build |
 | 10 Graphics and sound (1.2.0) | Materials, sky, water, particles, contact shading; 15 engine voices, world sound, tunnels |
-| 11 Collisions, missions, minimap (1.2.0) | Box collisions, solid pavements and street furniture; 13 missions; redrawn minimap with directions |
+| 11 Collisions, missions, minimap (1.2.0) | Box collisions, solid pavements and street furniture; missions; redrawn minimap with directions |
+| 12 Proving ground, graphics gaps (1.2.0) | Steering traced end to end; 16 missions; far-tree pictures, hill occlusion, baked sky shading, tyre tracks, motion blur |
 
 ## Different from the brief, and why
 
@@ -26,7 +27,7 @@
 
 ## Not done
 
-- Screen-space reflections (wet roads reflect the sky and nearby lamps, not buildings or cars), motion blur, occlusion culling, GPU texture compression (textures are generated, not downloaded).
+- Screen-space reflections (wet roads reflect the sky and nearby lamps, not buildings or cars), occlusion by buildings, GPU texture compression (textures are generated, not downloaded).
 - Pedestrians, damage model. Parking missions mark their bays on roads; there are no separate car parks.
 - Turning between menu items with a gamepad moves focus only; pressing A relies on the browser.
 - Tilt steering needs a page that allows motion sensors: it is tested over https with emulated sensors, and does not work inside a Claude artifact.
