@@ -4,7 +4,7 @@ import { Materials, U } from '../rendering/Materials';
 import { Geo } from './Geo';
 import { BRIDGE, ROAD, RoadType, TUNNEL } from './RoadGenerator';
 import { HALF, LAKE, cityMask, ghatX, industrialMask } from './TerrainGenerator';
-import { CARD, cardGeometry, grassGeometry, treeGeometry } from './Trees';
+import { cardSizes, cardGeometry, grassGeometry, treeGeometry } from './Trees';
 import { CELL, CHUNK, GRID, Tree, WorldData } from './WorldData';
 
 const LAYER: Record<RoadType, number> = { hwy: 0, exp: 1, ghat: 2, city: 3, ind: 3, dirt: 4, strip: 6 };
@@ -86,7 +86,7 @@ export class ChunkManager {
         const by: Tree[][] = [[], [], [], [], []], all = (yield* w.treeSlices(cx, cz), w.treesIn(cx, cz)); yield; if (lod < 2) all.forEach((t, i) => { if (hash2(i, cx) <= this.treeDensity) by[t.k].push(t); });
         const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
         if (lod >= 2) { // half a kilometre away a tree is a few pixels: one picture each, all kinds in a single draw
-          const l = all.filter((t, i) => !(i % 2 || t.k === 3 || hash2(i, cx) > this.treeDensity)); if (l.length) { const im = new THREE.InstancedMesh(this.card, m.treeCard, l.length); q.identity(); l.forEach((t, i) => { const s = t.s * 1.3; mt.compose(ps.set(t.x, t.y, t.z), q, sc.set(CARD[t.k][0] * s, CARD[t.k][1] * s, 1)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(Math.min(t.t, 1.6), t.k / 5, 0)); }); im.matrixAutoUpdate = false; im.boundingSphere = new THREE.Sphere(new THREE.Vector3((cx + 0.5) * CHUNK, this.midY(cx, cz), (cz + 0.5) * CHUNK), 260); g.add(im); }
+          const l = all.filter((t, i) => !(i % 2 || t.k === 3 || hash2(i, cx) > this.treeDensity)); if (l.length) { const im = new THREE.InstancedMesh(this.card, m.treeCard, l.length); q.identity(); const CARD = cardSizes(); l.forEach((t, i) => { const s = t.s * 1.3; mt.compose(ps.set(t.x, t.y, t.z), q, sc.set(CARD[t.k][0] * s, CARD[t.k][1] * s, 1)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(Math.min(t.t, 1.6), t.k / 5, 0)); }); im.matrixAutoUpdate = false; im.boundingSphere = new THREE.Sphere(new THREE.Vector3((cx + 0.5) * CHUNK, this.midY(cx, cz), (cz + 0.5) * CHUNK), 260); g.add(im); }
         } else for (let k = 0; k < 5; k++) { const l = by[k]; if (!l.length) continue; const im = new THREE.InstancedMesh(this.treeGeo[k][1], m.treeFar, l.length); l.forEach((t, i) => { const s = t.s; mt.compose(ps.set(t.x, t.y, t.z), q.setFromAxisAngle(Y, t.a), sc.set(s, s, s)); im.setMatrixAt(i, mt); im.setColorAt(i, col.setRGB(t.t * 1.02, t.t, t.t * 0.9)); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); g.add(im); if (lod === 0) trees.push({ im, mats: im.instanceMatrix.array.slice(), near: new Uint8Array(l.length), list: l }); yield; }
       }
       if (lod === 0 && this.grassOn) {
