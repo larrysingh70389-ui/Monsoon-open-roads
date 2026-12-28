@@ -17,7 +17,7 @@ const opts = {
   entryPoints: ['src/main.ts'], bundle: true, format: 'esm', target: 'es2021', outfile: 'dist/game.js',
   minify: !serve && !process.argv.includes('--readable'), sourcemap: serve, legalComments: 'none',
   tsconfigRaw: '{"compilerOptions":{"target":"ES2021"}}',
-  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
+  define: { __TRACK__: String(process.argv.includes('--track')), __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   plugins: [{ name: 'three', setup(b) {
     b.onResolve({ filter: /^three$/ }, () => ({ path: path.join(root, 'vendor/three/three.module.js') }));
     b.onResolve({ filter: /^three\/addons\// }, a => ({ path: path.join(root, 'vendor/three', a.path.slice(13)) }));
@@ -34,7 +34,7 @@ if (serve) {
     // One self-contained index.html: easy to upload to GitHub from a phone.
     const css = read('dist/style.css').replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff;base64,${readFileSync('dist/' + f).toString('base64')})`), js = read('dist/game.js').replace(/<\/script/gi, '<\\/script');
     let s = swap(html, '<link rel="stylesheet" href="style.css">', `<style>${css}</style>`); const tag = s.match(/<script type="module" src="game\.js"[^>]*><\/script>/)[0]; s = swap(s, tag, `<script type="module">${js}</script>`);
-    rmSync('dist-single', { recursive: true, force: true }); mkdirSync('dist-single'); writeFileSync('dist-single/index.html', s); console.log('built dist-single/index.html', (s.length / 1024).toFixed(0) + ' KB');
+    const out = process.argv.includes('--track') ? 'dist-track' : 'dist-single'; rmSync(out, { recursive: true, force: true }); mkdirSync(out); writeFileSync(out + '/index.html', s); console.log(`built ${out}/index.html`, (s.length / 1024).toFixed(0) + ' KB');
   } else if (!process.argv.includes('--no-hash')) {
     // A content hash makes phones fetch the new files after every release instead of mixing old and new.
     let s = html; for (const [f, a] of [['game.js', 'src="game.js"'], ['style.css', 'href="style.css"']]) s = swap(s, a, a.replace(f, f + '?v=' + createHash('sha256').update(readFileSync('dist/' + f)).digest('hex').slice(0, 10))); writeFileSync('dist/index.html', s);

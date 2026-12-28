@@ -30,6 +30,8 @@ export class WorldData {
   private trees = new Map<number, Tree[]>();
   private solids = new Map<number, Collider[]>();
   scenery: Scenery;
+  /** Extra ground and obstacles, used only by the development proving ground. */
+  overlay: ((x: number, z: number, y: number, o: Ground) => boolean) | null = null; extra: Collider[] | null = null;
   constructor() { this.scenery = new Scenery(this); }
 
   tile(cx: number, cz: number): Float32Array {
@@ -54,7 +56,7 @@ export class WorldData {
   }
   /** Highest drivable surface at or just above y: this is what lets cars pass under flyovers and through tunnels. */
   groundAt(x: number, z: number, y: number, o: Ground): Ground {
-    const h = this.terrainAt(x, z, this.tn), top = y + 1.6; let best = -1e9, near = 99, cap = 99;
+    if (this.overlay && this.overlay(x, z, y, o)) return o; const h = this.terrainAt(x, z, this.tn), top = y + 1.6; let best = -1e9, near = 99, cap = 99;
     o.edge = null; o.d = 99; let pave = -1e9, paveD = PAVE;
     this.net.forEachNear(x, z, false, q => {
       const d = Math.abs(q.d) - q.e.hw, fl = q.e.flag[q.i] || q.e.flag[q.i + 1];
@@ -118,6 +120,7 @@ export class WorldData {
     return l;
   }
   forSolids(x: number, z: number, r: number, fn: (c: Collider) => void) {
+    if (this.extra) for (const c of this.extra) { const q = r + (c.r || c.hw + c.hd); if ((c.x - x) ** 2 + (c.z - z) ** 2 < q * q) fn(c); }
     const m = r + 2.5; for (let a = Math.floor((x - m) / CHUNK); a <= Math.floor((x + m) / CHUNK); a++) for (let b = Math.floor((z - m) / CHUNK); b <= Math.floor((z + m) / CHUNK); b++) {
       const l = this.collidersIn(a, b); for (let i = 0; i < l.length; i++) { const c = l[i], q = r + (c.r || c.hw + c.hd); const dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < q * q) fn(c); }
     }
